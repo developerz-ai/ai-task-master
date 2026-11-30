@@ -5,7 +5,9 @@
 // bounded pool) avoids repeated TCP/TLS handshakes between the model's think/tool gaps. Bun and
 // Deno pool keep-alive connections natively, so they keep the runtime default. `undici` is an
 // optional dependency: off-Node, or when it can't be loaded, the factory returns undefined and the
-// provider keeps its own default fetch (byte-identical request path). Never touches `Bun.*` — the
+// provider keeps its own default fetch (byte-identical request path). The optional `undici` import
+// is lazy, so CLI startup never loads a Node-22-only optional dependency; when it is unavailable,
+// the runtime's global fetch (present on Node 20+) is the fallback. Never touches `Bun.*` — the
 // runtime is feature-detected; portability is a hard rule.
 
 import process from 'node:process';
@@ -33,7 +35,7 @@ export type LlmFetchOptions = {
   runtime?: Runtime;
   // Injected in tests to stand in for `import('undici')`; defaults to the real optional import.
   loadUndici?: () => Promise<UndiciAgentModule | undefined>;
-  // Injected in tests to observe forwarded requests; defaults to the global fetch.
+  // Injected in tests to observe forwarded requests; defaults to the runtime's global fetch.
   baseFetch?: typeof fetch;
 };
 
@@ -104,7 +106,7 @@ export async function createLlmFetch(options: LlmFetchOptions = {}): Promise<Llm
   });
   if (!isKeepAliveAgent(dispatcher)) return undefined;
 
-  const baseFetch = options.baseFetch ?? globalThis.fetch;
+  const baseFetch = options.baseFetch ?? fetch;
   // Only fill in the dispatcher the caller left unset. Overwriting it unconditionally silently
   // discarded a caller's own transport (a mock, a proxy agent) while still reporting success.
   const keepAliveFetch: typeof fetch = (input, init) =>

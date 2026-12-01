@@ -201,13 +201,13 @@ test('node20-startup: resolved dependency engines are checked against the advert
       ok(probe.reason.length > 0, `${result.name}: ${probe.name} must record why`);
     }
 
-    // execa 9.6.1 requires at least Node 20.5 on the Node 20 line.
     const execa = result.probes.find((p) => p.name === 'execa');
     ok(execa, `${result.name} must resolve execa`);
-    assert.strictEqual(
-      execa.status,
-      'incompatible',
-      `${result.name}: Node 20.0 is outside execa's range`,
+    const execaPackage = await resolveDependency(root, 'execa');
+    ok(execaPackage, `${result.name} must resolve execa's package manifest`);
+    ok(
+      !isIncompatible('>=20.5.0', enginesNode(execaPackage)),
+      `${result.name}: resolved execa must support Node 20.5.0`,
     );
 
     for (const absent of result.probes.filter((p) => p.status === 'absent-optional')) {

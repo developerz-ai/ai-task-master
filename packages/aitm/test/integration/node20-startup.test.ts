@@ -15,10 +15,12 @@ import assert, { ok } from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, it, test } from 'node:test';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { minVersion, satisfies } from 'semver';
 
 const REPO_ROOT = fileURLToPath(new URL('../../../../', import.meta.url));
 const BUILT_CLI = join(REPO_ROOT, 'packages', 'aitm', 'dist', 'cli', 'cli.js');
@@ -90,23 +92,38 @@ function enginesNode(pkg: Record<string, unknown>): string | undefined {
   return undefined;
 }
 
-function parseFloor(range: string | undefined): number | undefined {
-  if (!range) return undefined;
-  const match = range.match(/\d+/);
-  return match ? Number(match[0]) : undefined;
+function isIncompatible(
+  workspaceRange: string | undefined,
+  dependencyRange: string | undefined,
+): boolean {
+  if (dependencyRange === undefined) return false;
+  if (workspaceRange === undefined) return true;
+  const minimum = minVersion(workspaceRange);
+  if (!minimum) throw new Error(`Invalid workspace Node range: ${workspaceRange}`);
+  return !satisfies(minimum, dependencyRange);
 }
 
-// A resolved dependency is incompatible when its own engines.node floor is
-// higher than the workspace's advertised floor. A dependency with no declared
-// floor makes no promise either way; a workspace with no floor guarantees
-// nothing, so any declared dependency floor is incompatible with it.
-function isIncompatible(
-  workspaceFloor: number | undefined,
-  dependencyFloor: number | undefined,
-): boolean {
-  if (dependencyFloor === undefined) return false;
-  if (workspaceFloor === undefined) return true;
-  return dependencyFloor > workspaceFloor;
+test('node20-startup: engine ranges honor alternatives and patch versions', () => {
+  assert.equal(isIncompatible('>=20', '^18.19.0 || >=20.5.0'), true);
+  assert.equal(isIncompatible('>=20.5.0', '^18.19.0 || >=20.5.0'), false);
+  assert.equal(isIncompatible('>=20.4.9', '^18.19.0 || >=20.5.0'), true);
+  assert.equal(isIncompatible('>=20', undefined), false);
+});
+
+async function resolveDependency(
+  root: URL,
+  name: string,
+): Promise<Record<string, unknown> | undefined> {
+  const require = createRequire(new URL('package.json', root));
+  for (const directory of require.resolve.paths(name) ?? []) {
+    try {
+      return await readPackageJson(pathToFileURL(`${join(directory, name)}/`));
+    } catch (error) {
+      if (error instanceof Error && 'code' in error && error.code === 'ENOENT') continue;
+      throw error;
+    }
+  }
+  return undefined;
 }
 
 async function readPackageJson(location: URL): Promise<Record<string, unknown>> {
@@ -124,51 +141,26 @@ async function probeWorkspace(root: URL): Promise<WorkspaceProbe> {
   const dependencies = (pkg.dependencies ?? {}) as Record<string, string>;
   const optionalDependencies = (pkg.optionalDependencies ?? {}) as Record<string, string>;
   const probes: DependencyProbe[] = [];
-  const rootFs = fileURLToPath(root);
-
-  for (const [depName, declaredRange] of Object.entries(dependencies)) {
-    const depRoot = pathToFileURL(join(rootFs, 'node_modules', depName) + '/');
-    let status: Status;
-    let reason: string;
-    try {
-      const depPkg = await readPackageJson(depRoot);
-      const declaredEngines = enginesNode(depPkg);
-      if (isIncompatible(parseFloor(floor), parseFloor(declaredEngines))) {
-        status = 'incompatible';
-        reason = `resolved ${depName}@${String(depPkg.version)} requires node ${String(declaredEngines)}, above the ${name} floor ${String(floor)}`;
+  for (const [optional, entries] of [
+    [false, dependencies],
+    [true, optionalDependencies],
+  ] as const) {
+    for (const [depName, declaredRange] of Object.entries(entries)) {
+      const depPkg = await resolveDependency(root, depName);
+      let status: Status;
+      let reason: string;
+      if (!depPkg) {
+        status = optional ? 'absent-optional' : 'unresolved-required';
+        reason = optional
+          ? `optional ${depName} declared ${declaredRange} is absent from node_modules (not a failure)`
+          : `required ${depName} declared ${declaredRange} is not resolved in node_modules`;
       } else {
-        status = 'ok';
-        reason = `resolved ${depName}@${String(depPkg.version)} declares node ${String(declaredEngines)}, compatible with the ${name} floor`;
+        const declaredEngines = enginesNode(depPkg);
+        status = isIncompatible(floor, declaredEngines) ? 'incompatible' : 'ok';
+        reason = `resolved ${depName}@${String(depPkg.version)} declares node ${String(declaredEngines)}, ${status} with the ${name} floor ${String(floor)}`;
       }
-    } catch (e) {
-      status = 'unresolved-required';
-      const message = e instanceof Error ? e.message : String(e);
-      reason = `required ${depName} declared ${declaredRange} is not resolved in node_modules: ${message}`;
+      probes.push({ name: depName, declaredRange, status, reason });
     }
-    probes.push({ name: depName, declaredRange, status, reason });
-  }
-
-  for (const [depName, declaredRange] of Object.entries(optionalDependencies)) {
-    const depRoot = pathToFileURL(join(rootFs, 'node_modules', depName) + '/');
-    let status: Status;
-    let reason: string;
-    try {
-      const depPkg = await readPackageJson(depRoot);
-      const declaredEngines = enginesNode(depPkg);
-      if (isIncompatible(parseFloor(floor), parseFloor(declaredEngines))) {
-        status = 'incompatible';
-        reason = `optional ${depName}@${String(depPkg.version)} requires node ${String(declaredEngines)}, above the ${name} floor`;
-      } else {
-        status = 'ok';
-        reason = `optional ${depName}@${String(depPkg.version)} is compatible with the ${name} floor`;
-      }
-    } catch {
-      // An absent optional dependency is allowed; the status keeps it distinct
-      // from an unresolved required dependency, which fails the check below.
-      status = 'absent-optional';
-      reason = `optional ${depName} declared ${declaredRange} is absent from node_modules (not a failure)`;
-    }
-    probes.push({ name: depName, declaredRange, status, reason });
   }
 
   return { name, floor, probes };
@@ -209,16 +201,13 @@ test('node20-startup: resolved dependency engines are checked against the advert
       ok(probe.reason.length > 0, `${result.name}: ${probe.name} must record why`);
     }
 
-    // execa 9.6.1 resolves with engines.node '^18.19.0 || >=20.5.0', so its
-    // manifest range notwithstanding, the resolved-floor check calls it ok.
-    // Asserting this guards against the stale PR #446 claim that execa is
-    // Node-20 incompatible.
+    // execa 9.6.1 requires at least Node 20.5 on the Node 20 line.
     const execa = result.probes.find((p) => p.name === 'execa');
     ok(execa, `${result.name} must resolve execa`);
     assert.strictEqual(
       execa.status,
-      'ok',
-      `${result.name}: resolved execa 9.x must be compatible with the Node 20 floor`,
+      'incompatible',
+      `${result.name}: Node 20.0 is outside execa's range`,
     );
 
     for (const absent of result.probes.filter((p) => p.status === 'absent-optional')) {
@@ -295,4 +284,31 @@ test('node20-startup: engine check flags incompatible required deps and distingu
   ok(missingOptional && missingOptional.reason.includes('not a failure'));
   const missingRequired = result.probes.find((p) => p.name === 'missing-required');
   ok(missingRequired && !missingRequired.reason.includes('not a failure'));
+});
+
+test('node20-startup: checks full ranges and hoisted required and optional dependencies', async (t) => {
+  const fixture = await mkdtemp(join(tmpdir(), 'aitm-hoisted-probe-'));
+  t.after(async () => rm(fixture, { recursive: true, force: true }));
+  const workspace = join(fixture, 'packages', 'workspace');
+  await mkdir(workspace, { recursive: true });
+  await writePackageJson(workspace, {
+    name: 'workspace',
+    engines: { node: '>=20' },
+    dependencies: { 'hoisted-required': '^1.0.0' },
+    optionalDependencies: { 'hoisted-optional': '^1.0.0' },
+  });
+  for (const name of ['hoisted-required', 'hoisted-optional']) {
+    const directory = join(fixture, 'node_modules', name);
+    await mkdir(directory, { recursive: true });
+    await writePackageJson(directory, {
+      name,
+      version: '1.0.0',
+      engines: { node: '^18.19.0 || >=20.5.0' },
+    });
+  }
+  const result = await probeWorkspace(pathToFileURL(`${workspace}/`));
+  assert.deepStrictEqual(
+    result.probes.map((probe) => probe.status),
+    ['incompatible', 'incompatible'],
+  );
 });

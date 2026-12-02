@@ -1,9 +1,7 @@
-// Two regressions live here:
-// 1. execa@10.2.1 (engines node>=22) throws `TEXT_ENCODINGS.union is not a
-//    function` under Node 20 because cli.ts -> commands.ts -> github-client.ts
-//    imports execa at startup, so `aitm --version` dies before printing
-//    anything. The repair pins execa back to ^9.6.1. The runtime test spawns
-//    the built CLI and runs only on Node 20, the broken revision's surface.
+// Two guards live here:
+// 1. execa@10.2.1 declares engines.node >=22, so the advertised Node floor is
+//    22. The runtime test spawns the built CLI only on Node 20, the unsupported
+//    surface below that floor; it stays skipped where dist/ is not built.
 // 2. PR #446: a dependency's manifest version range can look compatible with
 //    the advertised Node floor while the resolved package's own `engines.node`
 //    is not. The engine test reads each resolved node_modules dependency's
@@ -51,10 +49,10 @@ function runBuiltAitm(args: string[]): { status: number | null; stdout: string; 
 }
 
 describe('node20-startup: aitm --version on Node 20', () => {
-  it('exits 0 and prints the version (fails on execa@10.2.1, passes on ^9.6.1)', {
+  it('exits 0 and prints the version (Node 20 probe below the >=22 floor)', {
     skip:
       NODE_MAJOR !== 20
-        ? `runs only on Node 20 (the execa@10.2.1 engines>=22 failure surface); detected Node ${process.versions.node}`
+        ? `runs only on Node 20 (below the execa@10.2.1 engines>=22 floor); detected Node ${process.versions.node}`
         : false,
   }, () => {
     const version = readAitmVersion();
@@ -206,8 +204,8 @@ test('node20-startup: resolved dependency engines are checked against the advert
     const execaPackage = await resolveDependency(root, 'execa');
     ok(execaPackage, `${result.name} must resolve execa's package manifest`);
     ok(
-      !isIncompatible('>=20.5.0', enginesNode(execaPackage)),
-      `${result.name}: resolved execa must support Node 20.5.0`,
+      !isIncompatible('>=22', enginesNode(execaPackage)),
+      `${result.name}: resolved execa must support Node 22`,
     );
 
     for (const absent of result.probes.filter((p) => p.status === 'absent-optional')) {

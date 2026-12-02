@@ -61,5 +61,5 @@ fetchHtmlTool({
 
 ## Portability
 
-Pure shell-out via `execa` — no native npm dependency, runs on Bun / Node ≥ 20 / Deno. The TLS
+Pure shell-out via `execa` — no native npm dependency, runs on Bun / Node ≥ 22 / Deno. The TLS
 work lives entirely in the external binary, keeping `aitm` itself dependency-light.

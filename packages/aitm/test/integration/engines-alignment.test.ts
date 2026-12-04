@@ -2,19 +2,21 @@
 //
 // This test ensures:
 // 1. Both package.json files declare the same Node engine version
-// 2. The declared version matches the documented minimum (Node ≥ 20)
-// 3. The root README's requirements table, both package READMEs, and CLAUDE.md
-//    each document that same Node floor
+// 2. The declared version matches the documented minimum
+// 3. The root README's requirements table, both package READMEs, CLAUDE.md and
+//    the readme-install workflow's Node matrix rows each state that same floor
 
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { test } from 'node:test';
 
-// Matches only an explicit Node floor statement ("Node ≥ 20" / "Node >= 20") —
+// Matches only an explicit Node floor statement ("Node ≥ 20" / "Node >= 22") —
 // never a bare ">=20" from a dependency range or the Deno ≥ 1.40 clause, which
-// would let a Node-floor drift (e.g. "Node ≥ 22") pass the guard.
-const NODE_FLOOR_PATTERN = /Node\s*(?:≥|>=)\s*20\b/;
+// would let a Node-floor drift pass the guard.
+function nodeFloorPatternOf(majorVersion: number): RegExp {
+  return new RegExp(`Node\\s*(?:≥|>=)\\s*${majorVersion}\\b`);
+}
 
 test('engines-alignment: Node versions match across packages', async () => {
   // Read both package.json files
@@ -24,6 +26,10 @@ test('engines-alignment: Node versions match across packages', async () => {
   const readmeAitmPath = join(import.meta.dirname, '../../README.md');
   const readmeCompatPath = join(import.meta.dirname, '../../../ai-claude-compat/README.md');
   const claudeMdPath = join(import.meta.dirname, '../../../../CLAUDE.md');
+  const readmeInstallWorkflowPath = join(
+    import.meta.dirname,
+    '../../../../.github/workflows/readme-install.yml',
+  );
 
   const aitmContent = await readFile(aitmPackageJsonPath, 'utf-8');
   const compatContent = await readFile(compatPackageJsonPath, 'utf-8');
@@ -31,6 +37,7 @@ test('engines-alignment: Node versions match across packages', async () => {
   const readmeAitm = await readFile(readmeAitmPath, 'utf-8');
   const readmeCompat = await readFile(readmeCompatPath, 'utf-8');
   const claudeMd = await readFile(claudeMdPath, 'utf-8');
+  const readmeInstallWorkflow = await readFile(readmeInstallWorkflowPath, 'utf-8');
 
   const aitmPackageJson = JSON.parse(aitmContent);
   const compatPackageJson = JSON.parse(compatContent);
@@ -57,29 +64,56 @@ test('engines-alignment: Node versions match across packages', async () => {
   // Capture group 1, 2, or 3 will have the major version number
   const majorVersion = parseInt(versionMatch[1] || versionMatch[2] || versionMatch[3], 10);
 
-  // Validate that the declared version is exactly >=20 (the documented minimum)
-  assert.strictEqual(
-    majorVersion,
-    20,
-    `Declared Node engine major version (${majorVersion}) must match documented minimum (20)`,
+  assert(
+    Number.isInteger(majorVersion) && majorVersion > 0,
+    `Invalid Node floor: ${aitmNodeEngine}`,
   );
 
-  // Verify every document states the Node ≥ 20 floor explicitly — the root README's
+  // Verify every document states the declared floor explicitly — the root README's
   // requirements table is the one readers check, so it is guarded too.
+  const nodeFloorPattern = nodeFloorPatternOf(majorVersion);
   assert(
-    NODE_FLOOR_PATTERN.test(readmeRoot),
-    'README.md requirements table must document the Node ≥ 20 requirement',
+    nodeFloorPattern.test(readmeRoot),
+    `README.md requirements table must document the Node ≥ ${majorVersion} requirement`,
   );
   assert(
-    NODE_FLOOR_PATTERN.test(readmeAitm),
-    'packages/aitm/README.md must document the Node ≥ 20 requirement',
+    nodeFloorPattern.test(readmeAitm),
+    `packages/aitm/README.md must document the Node ≥ ${majorVersion} requirement`,
   );
   assert(
-    NODE_FLOOR_PATTERN.test(readmeCompat),
-    'packages/ai-claude-compat/README.md must document the Node ≥ 20 requirement',
+    nodeFloorPattern.test(readmeCompat),
+    `packages/ai-claude-compat/README.md must document the Node ≥ ${majorVersion} requirement`,
   );
   assert(
-    NODE_FLOOR_PATTERN.test(claudeMd),
-    'CLAUDE.md must document the Node ≥ 20 portability requirement',
+    nodeFloorPattern.test(claudeMd),
+    `CLAUDE.md must document the Node ≥ ${majorVersion} portability requirement`,
   );
+
+  // The README install check runs the published CLI on the runtime this matrix
+  // selects. A stale Node row leaves those jobs red after the floor moves.
+  const runtimeRows = [...readmeInstallWorkflow.matchAll(/^\s*- \{ label: ([^}]+) \}$/gm)]
+    .map((match) => match[1])
+    .filter((row): row is string => row !== undefined);
+  assert(runtimeRows.length > 0, 'readme-install.yml must declare runtime matrix rows');
+  const nodeRows = runtimeRows.filter((row) => !/\btool: deno\b/.test(row));
+  assert(nodeRows.length > 0, 'readme-install.yml must declare Node runtime matrix rows');
+  for (const row of nodeRows) {
+    const configured = row.match(/\bnode:\s*'(\d+)'/);
+    const label = row.match(/(?:npm|bun) on Node (\d+)/);
+    assert(configured, `readme-install.yml runtime row has no Node version: ${row.trim()}`);
+    assert.strictEqual(
+      Number(configured[1]),
+      majorVersion,
+      `readme-install.yml runtime row runs Node ${configured[1]} but the declared floor is Node ${majorVersion}: ${row.trim()}`,
+    );
+    assert(
+      label,
+      `readme-install.yml Node runtime row needs an "npm/bun on Node" label: ${row.trim()}`,
+    );
+    assert.strictEqual(
+      Number(label[1]),
+      majorVersion,
+      `readme-install.yml runtime label says Node ${label[1]} but the declared floor is Node ${majorVersion}: ${row.trim()}`,
+    );
+  }
 });

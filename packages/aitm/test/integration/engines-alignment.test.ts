@@ -10,6 +10,8 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { test } from 'node:test';
+import { parse } from 'yaml';
+import { z } from 'zod';
 
 // Matches only an explicit Node floor statement ("Node ≥ 20" / "Node >= 22") —
 // never a bare ">=20" from a dependency range or the Deno ≥ 1.40 clause, which
@@ -17,6 +19,68 @@ import { test } from 'node:test';
 function nodeFloorPatternOf(majorVersion: number): RegExp {
   return new RegExp(`Node\\s*(?:≥|>=)\\s*${majorVersion}\\b`);
 }
+
+const workflowSchema = z.object({
+  jobs: z.object({
+    install: z.object({
+      strategy: z.object({
+        matrix: z.object({
+          runtime: z
+            .array(
+              z.object({
+                label: z.string(),
+                tool: z.string(),
+                node: z.union([z.string(), z.number()]).optional(),
+              }),
+            )
+            .min(1),
+        }),
+      }),
+    }),
+  }),
+});
+
+function validateRuntimeMatrix(workflow: string, majorVersion: number): void {
+  const rows = workflowSchema.parse(parse(workflow)).jobs.install.strategy.matrix.runtime;
+  const nodeRows = rows.filter((row) => row.tool !== 'deno');
+  assert(nodeRows.length > 0, 'readme-install.yml must declare Node runtime matrix rows');
+  for (const row of nodeRows) {
+    assert(
+      row.node !== undefined,
+      `readme-install.yml runtime row has no Node version: ${row.label}`,
+    );
+    assert.strictEqual(
+      String(row.node),
+      String(majorVersion),
+      `readme-install.yml runtime row has incorrect Node version: ${row.label}`,
+    );
+    const label = row.label.match(/^(?:npm|bun) on Node (\d+)$/);
+    assert(
+      label,
+      `readme-install.yml Node runtime row needs an "npm/bun on Node" label: ${row.label}`,
+    );
+    assert.strictEqual(
+      Number(label[1]),
+      majorVersion,
+      `readme-install.yml runtime label has incorrect Node version: ${row.label}`,
+    );
+  }
+}
+
+test('runtime matrix validates both inline and block YAML rows', () => {
+  const workflow = `jobs:
+  install:
+    strategy:
+      matrix:
+        runtime:
+          - { label: npm on Node 20, tool: npm, node: '20' }
+          - label: bun on Node 18
+            tool: bun
+            node: '18'
+`;
+  assert.throws(() => validateRuntimeMatrix(workflow, 20), /incorrect Node version/);
+  assert.doesNotThrow(() => validateRuntimeMatrix(workflow.replaceAll('18', '20'), 20));
+});
 
 test('engines-alignment: Node versions match across packages', async () => {
   // Read both package.json files
@@ -68,6 +132,11 @@ test('engines-alignment: Node versions match across packages', async () => {
     Number.isInteger(majorVersion) && majorVersion > 0,
     `Invalid Node floor: ${aitmNodeEngine}`,
   );
+  assert.strictEqual(
+    majorVersion,
+    20,
+    'Declared Node engine major must match the documented minimum (20)',
+  );
 
   // Verify every document states the declared floor explicitly — the root README's
   // requirements table is the one readers check, so it is guarded too.
@@ -91,29 +160,5 @@ test('engines-alignment: Node versions match across packages', async () => {
 
   // The README install check runs the published CLI on the runtime this matrix
   // selects. A stale Node row leaves those jobs red after the floor moves.
-  const runtimeRows = [...readmeInstallWorkflow.matchAll(/^\s*- \{ label: ([^}]+) \}$/gm)]
-    .map((match) => match[1])
-    .filter((row): row is string => row !== undefined);
-  assert(runtimeRows.length > 0, 'readme-install.yml must declare runtime matrix rows');
-  const nodeRows = runtimeRows.filter((row) => !/\btool: deno\b/.test(row));
-  assert(nodeRows.length > 0, 'readme-install.yml must declare Node runtime matrix rows');
-  for (const row of nodeRows) {
-    const configured = row.match(/\bnode:\s*'(\d+)'/);
-    const label = row.match(/(?:npm|bun) on Node (\d+)/);
-    assert(configured, `readme-install.yml runtime row has no Node version: ${row.trim()}`);
-    assert.strictEqual(
-      Number(configured[1]),
-      majorVersion,
-      `readme-install.yml runtime row runs Node ${configured[1]} but the declared floor is Node ${majorVersion}: ${row.trim()}`,
-    );
-    assert(
-      label,
-      `readme-install.yml Node runtime row needs an "npm/bun on Node" label: ${row.trim()}`,
-    );
-    assert.strictEqual(
-      Number(label[1]),
-      majorVersion,
-      `readme-install.yml runtime label says Node ${label[1]} but the declared floor is Node ${majorVersion}: ${row.trim()}`,
-    );
-  }
+  validateRuntimeMatrix(readmeInstallWorkflow, majorVersion);
 });

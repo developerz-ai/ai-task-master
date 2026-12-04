@@ -1,7 +1,6 @@
 // Two guards live here:
 // 1. execa@10.2.1 declares engines.node >=22, so the advertised Node floor is
-//    22. The runtime test spawns the built CLI only on Node 20, the unsupported
-//    surface below that floor; it stays skipped where dist/ is not built.
+//    22. The runtime test builds and spawns the CLI on supported Node versions.
 // 2. PR #446: a dependency's manifest version range can look compatible with
 //    the advertised Node floor while the resolved package's own `engines.node`
 //    is not. The engine test reads each resolved node_modules dependency's
@@ -48,13 +47,18 @@ function runBuiltAitm(args: string[]): { status: number | null; stdout: string; 
   };
 }
 
-describe('node20-startup: aitm --version on Node 20', () => {
-  it('exits 0 and prints the version (Node 20 probe below the >=22 floor)', {
+describe('startup: aitm --version on supported Node', () => {
+  it('builds the CLI, exits 0 and prints the version', {
     skip:
-      NODE_MAJOR !== 20
-        ? `runs only on Node 20 (below the execa@10.2.1 engines>=22 floor); detected Node ${process.versions.node}`
-        : false,
+      NODE_MAJOR < 22 ? `requires Node 22 or newer; detected Node ${process.versions.node}` : false,
   }, () => {
+    for (const workspace of ['@developerz.ai/ai-claude-compat', '@developerz.ai/aitm']) {
+      const build = spawnSync('npm', ['run', 'build', '-w', workspace], {
+        cwd: REPO_ROOT,
+        encoding: 'utf8',
+      });
+      assert.equal(build.status, 0, `build ${workspace} failed: ${build.stdout}\n${build.stderr}`);
+    }
     const version = readAitmVersion();
     const run = runBuiltAitm(['--version']);
     assert.equal(

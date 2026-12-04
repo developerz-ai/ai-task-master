@@ -17,7 +17,7 @@ Give `aitm` a sentence, walk away, come back to a stack of merged pull requests.
 [![npm: ai-claude-compat](https://img.shields.io/npm/v/@developerz.ai/ai-claude-compat.svg?label=%40developerz.ai%2Fai-claude-compat)](https://www.npmjs.com/package/@developerz.ai/ai-claude-compat)
 [![CI](https://github.com/developerz-ai/ai-task-master/actions/workflows/ci.yml/badge.svg)](https://github.com/developerz-ai/ai-task-master/actions/workflows/ci.yml)
 [![TypeScript](https://img.shields.io/badge/TypeScript-strict-3178c6?logo=typescript&logoColor=white)](./packages/aitm/tsconfig.json)
-[![Node](https://img.shields.io/badge/Node-≥20-339933?logo=node.js&logoColor=white)](https://nodejs.org)
+[![Node](https://img.shields.io/badge/Node-≥22-339933?logo=node.js&logoColor=white)](https://nodejs.org)
 [![Deno](https://img.shields.io/badge/Deno-≥2.0-000000?logo=deno&logoColor=white)](https://deno.com)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](./LICENSE)
 

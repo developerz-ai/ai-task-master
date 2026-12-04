@@ -66,9 +66,15 @@ test('engines-alignment: Node versions match across packages', async () => {
 
   // Verify every document states the Node ≥ 22 floor explicitly — the root README's
   // requirements table is the one readers check, so it is guarded too.
-  assert(
-    NODE_FLOOR_PATTERN.test(readmeRoot),
-    'README.md requirements table must document the Node ≥ 22 requirement',
+  assert.match(
+    readmeRoot,
+    new RegExp(`\\[!\\[Node\\]\\(https://img\\.shields\\.io/badge/Node-≥${majorVersion}-`),
+    'README.md Node badge must match the manifest floor',
+  );
+  assert.match(
+    readmeRoot,
+    new RegExp(`\\| 🟢 JS runtime \\| Node\\s*(?:≥|>=)\\s*${majorVersion}\\b`),
+    'README.md requirements row must match the manifest floor',
   );
   assert(
     NODE_FLOOR_PATTERN.test(readmeAitm),

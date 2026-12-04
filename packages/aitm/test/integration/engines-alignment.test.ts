@@ -132,12 +132,6 @@ test('engines-alignment: Node versions match across packages', async () => {
     Number.isInteger(majorVersion) && majorVersion > 0,
     `Invalid Node floor: ${aitmNodeEngine}`,
   );
-  assert.strictEqual(
-    majorVersion,
-    20,
-    'Declared Node engine major must match the documented minimum (20)',
-  );
-
   // Verify every document states the declared floor explicitly — the root README's
   // requirements table is the one readers check, so it is guarded too.
   const nodeFloorPattern = nodeFloorPatternOf(majorVersion);
@@ -161,4 +155,9 @@ test('engines-alignment: Node versions match across packages', async () => {
   // The README install check runs the published CLI on the runtime this matrix
   // selects. A stale Node row leaves those jobs red after the floor moves.
   validateRuntimeMatrix(readmeInstallWorkflow, majorVersion);
+  assert.strictEqual(
+    majorVersion,
+    20,
+    'Declared Node engine major must match the documented minimum (20)',
+  );
 });

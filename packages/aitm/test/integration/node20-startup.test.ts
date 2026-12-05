@@ -1,9 +1,8 @@
 // Two regressions live here:
-// 1. execa@10.2.1 (engines node>=22) throws `TEXT_ENCODINGS.union is not a
-//    function` under Node 20 because cli.ts -> commands.ts -> github-client.ts
-//    imports execa at startup, so `aitm --version` dies before printing
-//    anything. The repair pins execa back to ^9.6.1. The runtime test spawns
-//    the built CLI and runs only on Node 20, the broken revision's surface.
+// 1. execa@10.2.1 declares engines.node>=22 and throws `TEXT_ENCODINGS.union is
+//    not a function` on Node 20, where cli.ts -> commands.ts -> github-client.ts
+//    imports execa at startup. Both workspaces now declare a Node 22 floor, so
+//    the runtime test spawns the built CLI on Node 22 and proves execa 10 starts.
 // 2. PR #446: a dependency's manifest version range can look compatible with
 //    the advertised Node floor while the resolved package's own `engines.node`
 //    is not. The engine test reads each resolved node_modules dependency's
@@ -27,6 +26,18 @@ const BUILT_CLI = join(REPO_ROOT, 'packages', 'aitm', 'dist', 'cli', 'cli.js');
 const PACKAGE_JSON = join(REPO_ROOT, 'packages', 'aitm', 'package.json');
 
 const NODE_MAJOR = Number(process.versions.node.split('.')[0]);
+const IS_WINDOWS = process.platform === 'win32';
+const RUNNING_UNDER_BUN = 'bun' in process.versions;
+
+function startupSkipReason(): string | false {
+  if (RUNNING_UNDER_BUN) {
+    return 'Node-only smoke test: process.execPath is Bun here, not Node';
+  }
+  if (NODE_MAJOR !== 22) {
+    return `runs only on Node 22 (the execa@10.2.1 engines>=22 floor); detected Node ${process.versions.node}`;
+  }
+  return false;
+}
 
 function readAitmVersion(): string {
   const parsed: unknown = JSON.parse(readFileSync(PACKAGE_JSON, 'utf8'));
@@ -50,13 +61,37 @@ function runBuiltAitm(args: string[]): { status: number | null; stdout: string; 
   };
 }
 
-describe('node20-startup: aitm --version on Node 20', () => {
-  it('exits 0 and prints the version (fails on execa@10.2.1, passes on ^9.6.1)', {
-    skip:
-      NODE_MAJOR !== 20
-        ? `runs only on Node 20 (the execa@10.2.1 engines>=22 failure surface); detected Node ${process.versions.node}`
-        : false,
+// npm ships as npm.cmd on Windows, which spawnSync cannot resolve without a
+// shell. Everywhere else invoke npm directly.
+function runNpm(args: string[]): { status: number | null; stdout: string; stderr: string } {
+  const proc = spawnSync('npm', args, {
+    cwd: REPO_ROOT,
+    encoding: 'utf8',
+    shell: IS_WINDOWS,
+  });
+  return {
+    status: proc.status,
+    stdout: proc.stdout?.toString() ?? '',
+    stderr: proc.stderr?.toString() ?? '',
+  };
+}
+
+function buildWorkspaces(): void {
+  for (const workspace of ['@developerz.ai/ai-claude-compat', '@developerz.ai/aitm']) {
+    const result = runNpm(['run', 'build', '-w', workspace]);
+    assert.equal(
+      result.status,
+      0,
+      `building ${workspace} failed (stderr: ${result.stderr || result.stdout})`,
+    );
+  }
+}
+
+describe('node22-startup: aitm --version on Node 22', () => {
+  it('exits 0 and prints the version with execa@10.2.1', {
+    skip: startupSkipReason(),
   }, () => {
+    buildWorkspaces();
     const version = readAitmVersion();
     const run = runBuiltAitm(['--version']);
     assert.equal(
@@ -103,7 +138,7 @@ function isIncompatible(
   return !satisfies(minimum, dependencyRange);
 }
 
-test('node20-startup: engine ranges honor alternatives and patch versions', () => {
+test('node22-startup: engine ranges honor alternatives and patch versions', () => {
   assert.equal(isIncompatible('>=20', '^18.19.0 || >=20.5.0'), true);
   assert.equal(isIncompatible('>=20.5.0', '^18.19.0 || >=20.5.0'), false);
   assert.equal(isIncompatible('>=20.4.9', '^18.19.0 || >=20.5.0'), true);
@@ -173,7 +208,7 @@ async function writePackageJson(
   await writeFile(join(directory, 'package.json'), JSON.stringify(contents), 'utf8');
 }
 
-test('node20-startup: resolved dependency engines are checked against the advertised Node floor', async () => {
+test('node22-startup: resolved dependency engines are checked against the advertised Node floor', async () => {
   const workspaces = [
     new URL('../../', import.meta.url),
     new URL('../../../ai-claude-compat/', import.meta.url),
@@ -206,8 +241,8 @@ test('node20-startup: resolved dependency engines are checked against the advert
     const execaPackage = await resolveDependency(root, 'execa');
     ok(execaPackage, `${result.name} must resolve execa's package manifest`);
     ok(
-      !isIncompatible('>=20.5.0', enginesNode(execaPackage)),
-      `${result.name}: resolved execa must support Node 20.5.0`,
+      !isIncompatible('>=22', enginesNode(execaPackage)),
+      `${result.name}: resolved execa must support Node 22.0.0 (execa@10.2.1 engines>=22)`,
     );
 
     for (const absent of result.probes.filter((p) => p.status === 'absent-optional')) {
@@ -225,7 +260,7 @@ test('node20-startup: resolved dependency engines are checked against the advert
 // the floor, a missing required dep, and a missing optional dep. The four
 // statuses must stay distinct, and only the required-incompatible one is a
 // failure in probeWorkspace's output.
-test('node20-startup: engine check flags incompatible required deps and distinguishes optional absence', async (t) => {
+test('node22-startup: engine check flags incompatible required deps and distinguishes optional absence', async (t) => {
   const fixture = await mkdtemp(join(tmpdir(), 'aitm-engine-probe-'));
   t.after(async () => {
     await rm(fixture, { recursive: true, force: true });
@@ -286,7 +321,7 @@ test('node20-startup: engine check flags incompatible required deps and distingu
   ok(missingRequired && !missingRequired.reason.includes('not a failure'));
 });
 
-test('node20-startup: checks full ranges and hoisted required and optional dependencies', async (t) => {
+test('node22-startup: checks full ranges and hoisted required and optional dependencies', async (t) => {
   const fixture = await mkdtemp(join(tmpdir(), 'aitm-hoisted-probe-'));
   t.after(async () => rm(fixture, { recursive: true, force: true }));
   const workspace = join(fixture, 'packages', 'workspace');

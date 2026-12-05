@@ -13,8 +13,8 @@ import { test } from 'node:test';
 import { parse } from 'yaml';
 import { z } from 'zod';
 
-// Matches only an explicit Node floor statement ("Node ≥ 20" / "Node >= 22") —
-// never a bare ">=20" from a dependency range or the Deno ≥ 1.40 clause, which
+// Matches only an explicit Node floor statement ("Node ≥ 22" / "Node >= 22") —
+// never a bare ">=22" from a dependency range or the Deno ≥ 1.40 clause, which
 // would let a Node-floor drift pass the guard.
 function nodeFloorPatternOf(majorVersion: number): RegExp {
   return new RegExp(`Node\\s*(?:≥|>=)\\s*${majorVersion}\\b`);
@@ -73,13 +73,13 @@ test('runtime matrix validates both inline and block YAML rows', () => {
     strategy:
       matrix:
         runtime:
-          - { label: npm on Node 20, tool: npm, node: '20' }
+          - { label: npm on Node 22, tool: npm, node: '22' }
           - label: bun on Node 18
             tool: bun
             node: '18'
 `;
-  assert.throws(() => validateRuntimeMatrix(workflow, 20), /incorrect Node version/);
-  assert.doesNotThrow(() => validateRuntimeMatrix(workflow.replaceAll('18', '20'), 20));
+  assert.throws(() => validateRuntimeMatrix(workflow, 22), /incorrect Node version/);
+  assert.doesNotThrow(() => validateRuntimeMatrix(workflow.replaceAll('18', '22'), 22));
 });
 
 test('engines-alignment: Node versions match across packages', async () => {
@@ -157,7 +157,7 @@ test('engines-alignment: Node versions match across packages', async () => {
   validateRuntimeMatrix(readmeInstallWorkflow, majorVersion);
   assert.strictEqual(
     majorVersion,
-    20,
-    'Declared Node engine major must match the documented minimum (20)',
+    22,
+    'Declared Node engine major must match the documented minimum (22)',
   );
 });

@@ -19,7 +19,7 @@ Instructions for Claude when editing `aitm` source. Not for end users.
 | Concern | Value |
 | --- | --- |
 | Dev runtime | Bun — `bun run`, `bun test`, `bun.lock` |
-| Portability | Code runs unchanged on Bun, Node ≥ 20, Deno ≥ 1.40; Bun-only APIs are a portability bug |
+| Portability | Code runs unchanged on Bun, Node ≥ 22, Deno ≥ 1.40; Bun-only APIs are a portability bug |
 | Runtime APIs | `node:fs/promises`, `node:child_process`/`execa`, web `fetch` |
 | Modules | ESM only, `"type": "module"`; named exports only |
 | TypeScript | `^7.0.2`, `strict: true` |

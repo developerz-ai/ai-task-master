@@ -1,6 +1,6 @@
 # Runtime
 
-Bun is the local dev runtime. Shipped code runs on **Node ≥ 20** or **Deno ≥ 2.0**; a recent Bun also runs it (`bun --bun aitm`), Bun 1.1 does not. Installed with bun or npm, the `aitm` command itself runs on Node. Runtime portability is a hard constraint — treat Bun-only API leaks as bugs.
+Bun is the local dev runtime. Shipped code runs on **Node ≥ 22** or **Deno ≥ 2.0**; a recent Bun also runs it (`bun --bun aitm`), Bun 1.1 does not. Installed with bun or npm, the `aitm` command itself runs on Node. Runtime portability is a hard constraint — treat Bun-only API leaks as bugs.
 
 ## Why Bun for dev
 
@@ -70,7 +70,7 @@ CI-fix flow, which always rebases first). Self-merge is governed separately by `
 | `target` | `es2022` |
 | `noUncheckedIndexedAccess` | `true` |
 
-`es2022` for Node 20 compatibility.
+`es2022` for Node 22 compatibility.
 
 ## Testing
 

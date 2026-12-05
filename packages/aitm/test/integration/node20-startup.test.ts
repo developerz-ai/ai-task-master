@@ -1,9 +1,7 @@
 // Two regressions live here:
-// 1. execa@10.2.1 (engines node>=22) throws `TEXT_ENCODINGS.union is not a
-//    function` under Node 20 because cli.ts -> commands.ts -> github-client.ts
-//    imports execa at startup, so `aitm --version` dies before printing
-//    anything. The repair pins execa back to ^9.6.1. The runtime test spawns
-//    the built CLI and runs only on Node 20, the broken revision's surface.
+// 1. execa@10.2.1 declares engines.node >=22, so a built CLI run on an older
+//    Node is outside its supported floor. The runtime test builds both
+//    workspaces and spawns the built CLI on Node 22.
 // 2. PR #446: a dependency's manifest version range can look compatible with
 //    the advertised Node floor while the resolved package's own `engines.node`
 //    is not. The engine test reads each resolved node_modules dependency's
@@ -50,13 +48,24 @@ function runBuiltAitm(args: string[]): { status: number | null; stdout: string; 
   };
 }
 
-describe('node20-startup: aitm --version on Node 20', () => {
-  it('exits 0 and prints the version (fails on execa@10.2.1, passes on ^9.6.1)', {
+function buildWorkspaces(): { status: number | null; stderr: string } {
+  const npm = process.platform === 'win32' ? 'npm.cmd' : 'npm';
+  const proc = spawnSync(npm, ['run', 'build', '--workspaces', '--if-present'], {
+    cwd: REPO_ROOT,
+    encoding: 'utf8',
+  });
+  return { status: proc.status, stderr: proc.stderr?.toString() ?? '' };
+}
+
+describe('node20-startup: built aitm --version on the Node floor', () => {
+  it('builds both workspaces and exits 0 printing the version', {
     skip:
-      NODE_MAJOR !== 20
-        ? `runs only on Node 20 (the execa@10.2.1 engines>=22 failure surface); detected Node ${process.versions.node}`
+      process.versions.bun !== undefined || NODE_MAJOR < 22
+        ? `runs on Node >=22, not Bun; detected ${process.versions.bun ? 'Bun' : 'Node'} ${process.versions.node}`
         : false,
   }, () => {
+    const build = buildWorkspaces();
+    assert.equal(build.status, 0, `workspace build failed (stderr: ${build.stderr})`);
     const version = readAitmVersion();
     const run = runBuiltAitm(['--version']);
     assert.equal(
@@ -206,8 +215,8 @@ test('node20-startup: resolved dependency engines are checked against the advert
     const execaPackage = await resolveDependency(root, 'execa');
     ok(execaPackage, `${result.name} must resolve execa's package manifest`);
     ok(
-      !isIncompatible('>=20.5.0', enginesNode(execaPackage)),
-      `${result.name}: resolved execa must support Node 20.5.0`,
+      !isIncompatible('>=22', enginesNode(execaPackage)),
+      `${result.name}: resolved execa must support Node 22`,
     );
 
     for (const absent of result.probes.filter((p) => p.status === 'absent-optional')) {

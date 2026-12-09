@@ -140,6 +140,10 @@ test('engines-alignment: Node versions match across packages', async () => {
     `README.md requirements table must document the Node ≥ ${majorVersion} requirement`,
   );
   assert(
+    readmeRoot.includes(`https://img.shields.io/badge/Node-≥${majorVersion}-`),
+    `README.md Node badge must display the Node ≥ ${majorVersion} floor`,
+  );
+  assert(
     nodeFloorPattern.test(readmeAitm),
     `packages/aitm/README.md must document the Node ≥ ${majorVersion} requirement`,
   );

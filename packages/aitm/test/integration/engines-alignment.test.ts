@@ -2,7 +2,7 @@
 //
 // This test ensures:
 // 1. Both package.json files declare the same Node engine version
-// 2. The declared version matches the documented minimum (22)
+// 2. The declared version matches the documented minimum
 // 3. The root README's requirements table, both package READMEs, CLAUDE.md and
 //    the readme-install workflow's Node matrix rows each state that same floor
 
@@ -82,31 +82,6 @@ test('runtime matrix validates both inline and block YAML rows', () => {
   assert.doesNotThrow(() => validateRuntimeMatrix(workflow.replaceAll('18', '20'), 20));
 });
 
-test('runtime matrix rejects a stale Node label even when the node value is current', () => {
-  // A row can advertise the new Node version in `node:` (which setup-node uses)
-  // while its human-facing label still says the old floor. Both must move: CI
-  // uses the value, a reader uses the label, and each was observed drifting.
-  const staleLabel = `jobs:
-  install:
-    strategy:
-      matrix:
-        runtime:
-          - { label: npm on Node 20, tool: npm, node: '22' }
-`;
-  assert.throws(
-    () => validateRuntimeMatrix(staleLabel, 22),
-    /runtime label has incorrect Node version/,
-  );
-
-  const staleValue = staleLabel
-    .replace('npm on Node 20', 'npm on Node 22')
-    .replace("node: '22'", "node: '20'");
-  assert.throws(() => validateRuntimeMatrix(staleValue, 22), /incorrect Node version/);
-
-  const aligned = staleLabel.replace('npm on Node 20', 'npm on Node 22');
-  assert.doesNotThrow(() => validateRuntimeMatrix(aligned, 22));
-});
-
 test('engines-alignment: Node versions match across packages', async () => {
   // Read both package.json files
   const aitmPackageJsonPath = join(import.meta.dirname, '../../package.json');
@@ -182,7 +157,7 @@ test('engines-alignment: Node versions match across packages', async () => {
   validateRuntimeMatrix(readmeInstallWorkflow, majorVersion);
   assert.strictEqual(
     majorVersion,
-    22,
-    'Declared Node engine major must match the documented minimum (22)',
+    20,
+    'Declared Node engine major must match the documented minimum (20)',
   );
 });

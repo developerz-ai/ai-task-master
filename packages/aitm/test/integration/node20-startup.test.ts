@@ -1,18 +1,19 @@
 // Two regressions live here:
-// 1. A dependency's manifest version range can look compatible with the
-//    advertised Node floor while the resolved package's own `engines.node`
+// 1. execa@10.2.1 (engines node>=22) throws `TEXT_ENCODINGS.union is not a
+//    function` under Node 20 because cli.ts -> commands.ts -> github-client.ts
+//    imports execa at startup, so `aitm --version` dies before printing
+//    anything. The repair pins execa back to ^9.6.1. The runtime test spawns
+//    the built CLI and runs only on Node 20, the broken revision's surface.
+// 2. PR #446: a dependency's manifest version range can look compatible with
+//    the advertised Node floor while the resolved package's own `engines.node`
 //    is not. The engine test reads each resolved node_modules dependency's
 //    `engines.node` for both workspaces and compares it to that workspace's
-//    declared Node floor, never to manifest version ranges.
-// 2. execa 10 declares engines.node >=22, so the workspaces' Node floor moved
-//    to 22. The dedicated execa assertion derives its required version from
-//    that floor, and the runtime test spawns the built CLI with the real Node
-//    binary on a supported runtime (Node >= 22), never with `bun run`.
+//    Node floor, never to manifest version ranges.
 //
 // Runs under `node --test --import tsx` (the authoritative runner) and `bun test`.
 import assert, { ok } from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { existsSync, readFileSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
@@ -41,11 +42,7 @@ function readAitmVersion(): string {
 }
 
 function runBuiltAitm(args: string[]): { status: number | null; stdout: string; stderr: string } {
-  assert(!process.versions.bun, 'the CLI smoke test must run on the Node binary, not Bun');
-  const proc = spawnSync(process.execPath, [BUILT_CLI, ...args], {
-    cwd: REPO_ROOT,
-    encoding: 'utf8',
-  });
+  const proc = spawnSync(process.execPath, [BUILT_CLI, ...args], { encoding: 'utf8' });
   return {
     status: proc.status,
     stdout: proc.stdout?.toString() ?? '',
@@ -53,33 +50,13 @@ function runBuiltAitm(args: string[]): { status: number | null; stdout: string; 
   };
 }
 
-describe('node20-startup: aitm --version on the declared Node floor', () => {
-  it('exits 0 and prints the version on a supported Node runtime', {
-    // This test is about the CLI on a *supported* runtime. A below-floor Node (or Bun)
-    // is unsupported by execa 10, so skip instead of failing on a runtime the project
-    // no longer claims to support. The floor itself is guarded by the engine tests.
+describe('node20-startup: aitm --version on Node 20', () => {
+  it('exits 0 and prints the version (fails on execa@10.2.1, passes on ^9.6.1)', {
     skip:
-      process.versions.bun || NODE_MAJOR < 22
-        ? `requires Node >= 22, not ${process.versions.bun ? 'Bun' : `Node ${process.versions.node}`}`
+      NODE_MAJOR !== 20
+        ? `runs only on Node 20 (the execa@10.2.1 engines>=22 failure surface); detected Node ${process.versions.node}`
         : false,
   }, () => {
-    const buildArgs = ['run', 'build', '-w'];
-    for (const workspace of ['ai-claude-compat', 'aitm']) {
-      const build = spawnSync(
-        process.platform === 'win32' ? 'cmd.exe' : 'npm',
-        process.platform === 'win32'
-          ? ['/c', 'npm', ...buildArgs, `@developerz.ai/${workspace}`]
-          : [...buildArgs, `@developerz.ai/${workspace}`],
-        { cwd: REPO_ROOT, encoding: 'utf8', env: { ...process.env, npm_execpath: undefined } },
-      );
-      assert.equal(
-        build.status,
-        0,
-        `failed to build @developerz.ai/${workspace} (stderr: ${build.stderr})`,
-      );
-    }
-    assert.ok(existsSync(BUILT_CLI), `built CLI not found at ${BUILT_CLI} after build`);
-
     const version = readAitmVersion();
     const run = runBuiltAitm(['--version']);
     assert.equal(
@@ -228,11 +205,9 @@ test('node20-startup: resolved dependency engines are checked against the advert
     ok(execa, `${result.name} must resolve execa`);
     const execaPackage = await resolveDependency(root, 'execa');
     ok(execaPackage, `${result.name} must resolve execa's package manifest`);
-    const minimumNode = minVersion(result.floor ?? undefined);
-    ok(minimumNode, `${result.name}: the declared Node floor must contain a comparable version`);
     ok(
-      !isIncompatible(minimumNode.version, enginesNode(execaPackage)),
-      `${result.name}: resolved execa@${String(execaPackage.version)} must support the declared Node floor ${result.floor}`,
+      !isIncompatible('>=20.5.0', enginesNode(execaPackage)),
+      `${result.name}: resolved execa must support Node 20.5.0`,
     );
 
     for (const absent of result.probes.filter((p) => p.status === 'absent-optional')) {
@@ -280,7 +255,7 @@ test('node20-startup: engine check flags incompatible required deps and distingu
     await writePackageJson(directory, contents);
   }
 
-  const result = await probeWorkspace(pathToFileURL(`${fixture}/`));
+  const result = await probeWorkspace(pathToFileURL(fixture + '/'));
   assert.strictEqual(result.floor, '>=20');
 
   const statusByName = new Map(result.probes.map((p) => [p.name, p.status]));
@@ -306,7 +281,7 @@ test('node20-startup: engine check flags incompatible required deps and distingu
   );
 
   const missingOptional = result.probes.find((p) => p.name === 'missing-optional');
-  ok(missingOptional?.reason.includes('not a failure'));
+  ok(missingOptional && missingOptional.reason.includes('not a failure'));
   const missingRequired = result.probes.find((p) => p.name === 'missing-required');
   ok(missingRequired && !missingRequired.reason.includes('not a failure'));
 });

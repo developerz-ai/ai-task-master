@@ -37,12 +37,11 @@ jobs:
       fail-fast: false
       matrix:
         readme: [README.md, packages/aitm/README.md]
-        # The floors the READMEs state (Node 22, Deno 2.0), plus current Deno 2.x: Deno's install
-        # flags are what changed under the README last time. Node 22 also keeps these install
-        # lines above the Node 20 floor declared by the currently published aitm.
+        # The floors the READMEs state (Node 20, Deno 2.0), plus current Deno 2.x: Deno's install
+        # flags are what changed under the README last time.
         runtime:
-          - { label: npm on Node 22, tool: npm, node: '22' }
-          - { label: bun on Node 22, tool: bun, node: '22' }
+          - { label: npm on Node 20, tool: npm, node: '20' }
+          - { label: bun on Node 20, tool: bun, node: '20' }
           - { label: deno 2.0.0, tool: deno, deno: '2.0.0' }
           - { label: deno 2.x, tool: deno, deno: '2.x' }
     steps:

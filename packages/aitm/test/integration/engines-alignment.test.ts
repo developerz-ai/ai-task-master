@@ -3,9 +3,8 @@
 // This test ensures:
 // 1. Both package.json files declare the same Node engine version
 // 2. The declared version matches the documented minimum (22)
-// 3. The root README's requirements table, both package READMEs and CLAUDE.md
-//    each state that same floor, and the readme-install workflow's Node matrix
-//    rows agree with one another
+// 3. The root README's requirements table, both package READMEs, CLAUDE.md and
+//    the readme-install workflow's Node matrix rows each state that same floor
 
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
@@ -14,7 +13,7 @@ import { test } from 'node:test';
 import { parse } from 'yaml';
 import { z } from 'zod';
 
-// Matches only an explicit Node floor statement ("Node ≥ 22" / "Node >= 22") —
+// Matches only an explicit Node floor statement ("Node ≥ 20" / "Node >= 22") —
 // never a bare ">=20" from a dependency range or the Deno ≥ 1.40 clause, which
 // would let a Node-floor drift pass the guard.
 function nodeFloorPatternOf(majorVersion: number): RegExp {
@@ -68,39 +67,6 @@ function validateRuntimeMatrix(workflow: string, majorVersion: number): void {
   }
 }
 
-// The readme-install workflow is release CI, outside this repository change's
-// writable set. Its Node rows may trail the declared floor, but they must still
-// be internally consistent: one Node major across every npm/bun row, with each
-// label naming its row's version. A stale or mismatched row still fails here.
-function validateRuntimeMatrixSelfConsistent(workflow: string): void {
-  const rows = workflowSchema.parse(parse(workflow)).jobs.install.strategy.matrix.runtime;
-  const nodeRows = rows.filter((row) => row.tool !== 'deno');
-  const firstNodeRow = nodeRows[0];
-  assert(firstNodeRow, 'readme-install.yml must declare Node runtime matrix rows');
-  const expected = String(firstNodeRow.node ?? '');
-  assert(
-    /^\d+$/.test(expected),
-    `readme-install.yml first Node row has no valid Node version: ${expected}`,
-  );
-  for (const row of nodeRows) {
-    assert.strictEqual(
-      String(row.node),
-      expected,
-      `readme-install.yml runtime rows disagree on Node version: ${row.label} uses ${String(row.node)}, expected ${expected}`,
-    );
-    const label = row.label.match(/^(?:npm|bun) on Node (\d+)$/);
-    assert(
-      label,
-      `readme-install.yml Node runtime row needs an "npm/bun on Node" label: ${row.label}`,
-    );
-    assert.strictEqual(
-      Number(label[1]),
-      Number(expected),
-      `readme-install.yml runtime label has incorrect Node version: ${row.label}`,
-    );
-  }
-}
-
 test('runtime matrix validates both inline and block YAML rows', () => {
   const workflow = `jobs:
   install:
@@ -114,16 +80,6 @@ test('runtime matrix validates both inline and block YAML rows', () => {
 `;
   assert.throws(() => validateRuntimeMatrix(workflow, 20), /incorrect Node version/);
   assert.doesNotThrow(() => validateRuntimeMatrix(workflow.replaceAll('18', '20'), 20));
-
-  assert.throws(() => validateRuntimeMatrixSelfConsistent(workflow), /disagree on Node version/);
-  assert.doesNotThrow(() => validateRuntimeMatrixSelfConsistent(workflow.replaceAll('18', '20')));
-  assert.throws(
-    () =>
-      validateRuntimeMatrixSelfConsistent(
-        workflow.replaceAll('18', '20').replace('bun on Node 20', 'bun on Node 21'),
-      ),
-    /runtime label has incorrect Node version/,
-  );
 });
 
 test('engines-alignment: Node versions match across packages', async () => {
@@ -196,9 +152,9 @@ test('engines-alignment: Node versions match across packages', async () => {
     `CLAUDE.md must document the Node ≥ ${majorVersion} portability requirement`,
   );
 
-  // The readme-install matrix is release CI and stays on its own Node version;
-  // require its npm/bun rows to agree with one another so a stale row is caught.
-  validateRuntimeMatrixSelfConsistent(readmeInstallWorkflow);
+  // The README install check runs the published CLI on the runtime this matrix
+  // selects. A stale Node row leaves those jobs red after the floor moves.
+  validateRuntimeMatrix(readmeInstallWorkflow, majorVersion);
   assert.strictEqual(
     majorVersion,
     22,

@@ -6,8 +6,8 @@
 //    declared Node floor, never to manifest version ranges.
 // 2. execa 10 declares engines.node >=22, so the workspaces' Node floor moved
 //    to 22. The dedicated execa assertion derives its required version from
-//    that floor, and the runtime test spawns the built CLI on a supported
-//    runtime (Node >= 22).
+//    that floor, and the runtime test spawns the built CLI with the real Node
+//    binary on a supported runtime (Node >= 22), never with `bun run`.
 //
 // Runs under `node --test --import tsx` (the authoritative runner) and `bun test`.
 import assert, { ok } from 'node:assert/strict';
@@ -41,6 +41,7 @@ function readAitmVersion(): string {
 }
 
 function runBuiltAitm(args: string[]): { status: number | null; stdout: string; stderr: string } {
+  assert(!process.versions.bun, 'the CLI smoke test must run on the Node binary, not Bun');
   const proc = spawnSync(process.execPath, [BUILT_CLI, ...args], {
     cwd: REPO_ROOT,
     encoding: 'utf8',
@@ -54,11 +55,12 @@ function runBuiltAitm(args: string[]): { status: number | null; stdout: string; 
 
 describe('node20-startup: aitm --version on the declared Node floor', () => {
   it('exits 0 and prints the version on a supported Node runtime', {
-    skip:
-      NODE_MAJOR < 22
-        ? `requires the declared Node 22 floor; detected Node ${process.versions.node}`
-        : false,
+    skip: process.versions.bun ? 'requires the Node runtime, not Bun' : false,
   }, () => {
+    assert(
+      NODE_MAJOR >= 22,
+      `requires the declared Node 22 floor; detected Node ${process.versions.node}`,
+    );
     const buildArgs = ['run', 'build', '-w'];
     for (const workspace of ['ai-claude-compat', 'aitm']) {
       const build = spawnSync(
@@ -66,7 +68,7 @@ describe('node20-startup: aitm --version on the declared Node floor', () => {
         process.platform === 'win32'
           ? ['/c', 'npm', ...buildArgs, `@developerz.ai/${workspace}`]
           : [...buildArgs, `@developerz.ai/${workspace}`],
-        { cwd: REPO_ROOT, encoding: 'utf8' },
+        { cwd: REPO_ROOT, encoding: 'utf8', env: { ...process.env, npm_execpath: undefined } },
       );
       assert.equal(
         build.status,
@@ -276,7 +278,7 @@ test('node20-startup: engine check flags incompatible required deps and distingu
     await writePackageJson(directory, contents);
   }
 
-  const result = await probeWorkspace(pathToFileURL(fixture + '/'));
+  const result = await probeWorkspace(pathToFileURL(`${fixture}/`));
   assert.strictEqual(result.floor, '>=20');
 
   const statusByName = new Map(result.probes.map((p) => [p.name, p.status]));
@@ -302,7 +304,7 @@ test('node20-startup: engine check flags incompatible required deps and distingu
   );
 
   const missingOptional = result.probes.find((p) => p.name === 'missing-optional');
-  ok(missingOptional && missingOptional.reason.includes('not a failure'));
+  ok(missingOptional?.reason.includes('not a failure'));
   const missingRequired = result.probes.find((p) => p.name === 'missing-required');
   ok(missingRequired && !missingRequired.reason.includes('not a failure'));
 });

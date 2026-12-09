@@ -157,7 +157,7 @@ test('engines-alignment: Node versions match across packages', async () => {
   validateRuntimeMatrix(readmeInstallWorkflow, majorVersion);
   assert.strictEqual(
     majorVersion,
-    20,
-    'Declared Node engine major must match the documented minimum (20)',
+    22,
+    'Declared Node engine major must match the documented minimum (22)',
   );
 });

@@ -46,7 +46,7 @@ deno install -g -A -n aitm npm:@developerz.ai/aitm   # Deno 2
 ```
 
 The package is scoped (`@developerz.ai/aitm`); the installed command is still `aitm`.
-Installed with bun or npm, `aitm` runs on Node, so Node ≥ 20 must be on your `PATH` even when bun
+Installed with bun or npm, `aitm` runs on Node, so Node ≥ 22 must be on your `PATH` even when bun
 did the install. Installed with deno, it runs on Deno ≥ 2.0.
 
 Plain ESM, published to npm. No runtime lock-in.
@@ -120,7 +120,7 @@ same lifecycle lines are also appended to `.ai-task-master/progress.md`.
 
 | Requirement | Note |
 | --- | --- |
-| 🟢 JS runtime | Node ≥ 20 (whether bun or npm installed `aitm`), or Deno ≥ 2.0. Bun preferred for local dev. |
+| 🟢 JS runtime | Node ≥ 22 (whether bun or npm installed `aitm`), or Deno ≥ 2.0. Bun preferred for local dev. |
 | 🟣 `gh` CLI | authenticated against the target repo's remote |
 | 📝 Agent config | `CLAUDE.md` or `AGENTS.md` at the target repo root |
 | 🔑 Credentials | `OPENROUTER_API_KEY` env. That's it. |

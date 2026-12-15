@@ -24,7 +24,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, it, test } from 'node:test';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { minVersion, satisfies } from 'semver';
+import { minVersion, satisfies, subset, validRange } from 'semver';
 
 const REPO_ROOT = fileURLToPath(new URL('../../../../', import.meta.url));
 const BUILT_CLI = join(REPO_ROOT, 'packages', 'aitm', 'dist', 'cli', 'cli.js');
@@ -115,6 +115,12 @@ test('node20-startup: engine ranges honor alternatives and patch versions', () =
 });
 
 test('node20-startup: declared execa range stays below the Node 20-incompatible v10', () => {
+  const isSafeRange = (range: string): boolean =>
+    validRange(range) !== null && subset(range, '<10.0.0');
+  assert.equal(isSafeRange('^9.6.1'), true);
+  assert.equal(isSafeRange('^9.6.1 || ^10.2.1'), false);
+  assert.equal(isSafeRange('>=9'), false);
+  assert.equal(isSafeRange('not a range'), false);
   const manifests = [
     join(REPO_ROOT, 'packages', 'aitm', 'package.json'),
     join(REPO_ROOT, 'packages', 'ai-claude-compat', 'package.json'),
@@ -132,12 +138,10 @@ test('node20-startup: declared execa range stays below the Node 20-incompatible 
     );
     const range = (dependencies as Record<string, unknown>).execa;
     ok(typeof range === 'string', `${manifest}: execa range must be a string`);
-    const minimum = minVersion(range);
-    ok(minimum, `${manifest}: invalid execa range ${range}`);
     assert.equal(
-      minimum.major < 10,
+      isSafeRange(range),
       true,
-      `${manifest}: declared execa ${range} resolves to v${minimum.major}, which declares engines.node >=22 and crashes on Node 20; keep it below v10`,
+      `${manifest}: declared execa ${range} must be a valid range entirely below v10, which declares engines.node >=22 and crashes on Node 20`,
     );
   }
 });

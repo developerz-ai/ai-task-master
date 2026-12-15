@@ -543,6 +543,7 @@ test('runStart: dispatch output stays out of the test child process.stdout (node
   const home = await tempHome();
   const originalWrite = process.stdout.write;
   const rawChunks: string[] = [];
+  let out = '';
   // Absent ctx.stdout, runStart writes banners via process.stdout.write. Capture those raw bytes
   // instead of letting node:test serialise non-ASCII bytes down its result pipe (nodejs/node#64061).
   process.stdout.write = ((chunk: string | Uint8Array) => {
@@ -560,10 +561,14 @@ test('runStart: dispatch output stays out of the test child process.stdout (node
         authStatus: okAuth(),
         checkModelWindows: async () => {},
         resolveStyle: okStyle(),
+        stdout: (chunk) => {
+          out += chunk;
+        },
         runLoop: async () => ({ kind: 'success', outcomes: [] }),
       },
     );
     assertEqual(result.code, 0, result.message);
+    assert.match(out, /auto-merge is ON/);
     assert.deepEqual(rawChunks, [], 'dispatch output must not reach process.stdout');
   } finally {
     process.stdout.write = originalWrite;

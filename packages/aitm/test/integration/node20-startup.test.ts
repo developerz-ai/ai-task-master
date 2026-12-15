@@ -9,6 +9,10 @@
 //    is not. The engine test reads each resolved node_modules dependency's
 //    `engines.node` for both workspaces and compares it to that workspace's
 //    Node floor, never to manifest version ranges.
+// 3. The README check installs the PUBLISHED artifact, so a source-only
+//    downgrade is not a repair: 0.0.57 was built with execa ^10.2.1 and npm
+//    versions are immutable. The declared-range test below fails on the
+//    broken revision (^10.2.1) and pins the source that gets published.
 //
 // Runs under `node --test --import tsx` (the authoritative runner) and `bun test`.
 import assert, { ok } from 'node:assert/strict';
@@ -108,6 +112,34 @@ test('node20-startup: engine ranges honor alternatives and patch versions', () =
   assert.equal(isIncompatible('>=20.5.0', '^18.19.0 || >=20.5.0'), false);
   assert.equal(isIncompatible('>=20.4.9', '^18.19.0 || >=20.5.0'), true);
   assert.equal(isIncompatible('>=20', undefined), false);
+});
+
+test('node20-startup: declared execa range stays below the Node 20-incompatible v10', () => {
+  const manifests = [
+    join(REPO_ROOT, 'packages', 'aitm', 'package.json'),
+    join(REPO_ROOT, 'packages', 'ai-claude-compat', 'package.json'),
+  ];
+  for (const manifest of manifests) {
+    const parsed: unknown = JSON.parse(readFileSync(manifest, 'utf8'));
+    ok(
+      typeof parsed === 'object' && parsed !== null && 'dependencies' in parsed,
+      `${manifest}: no dependencies block`,
+    );
+    const dependencies = (parsed as { dependencies: unknown }).dependencies;
+    ok(
+      typeof dependencies === 'object' && dependencies !== null && 'execa' in dependencies,
+      `${manifest}: no declared execa dependency`,
+    );
+    const range = (dependencies as Record<string, unknown>).execa;
+    ok(typeof range === 'string', `${manifest}: execa range must be a string`);
+    const minimum = minVersion(range);
+    ok(minimum, `${manifest}: invalid execa range ${range}`);
+    assert.equal(
+      minimum.major < 10,
+      true,
+      `${manifest}: declared execa ${range} resolves to v${minimum.major}, which declares engines.node >=22 and crashes on Node 20; keep it below v10`,
+    );
+  }
 });
 
 async function resolveDependency(

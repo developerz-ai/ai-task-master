@@ -34,6 +34,14 @@ function assertEqual(actual: unknown, expected: unknown, message?: string): void
 }
 
 const FAKE_KEY = 'sk-or-fake-test-key';
+
+// node:test sends raw child stdout through the same pipe as binary v8 result frames. A single
+// non-ASCII byte in a dispatch banner (e.g. U+26A0 in '⚠ auto-merge is ON') can desync the frame
+// parser (nodejs/node#64061), so every dispatch in this file gets explicit no-op output sinks.
+const NO_OUTPUT_CTX = {
+  stdout: () => {},
+  stderr: () => {},
+};
 const realFetch = globalThis.fetch;
 beforeEach(() => {
   globalThis.fetch = async () => Response.json({ data: [] });
@@ -219,12 +227,11 @@ for (const scenario of windowCases) {
           });
         };
         const common = {
+          ...NO_OUTPUT_CTX,
           cwd: repo.path,
           homeDir: home.path,
           env: { OPENROUTER_API_KEY: FAKE_KEY },
           authStatus: okAuth(),
-          stdout: () => {},
-          stderr: () => {},
           makeLlmFetch: async () => ({
             fetch: realFetch,
             close: async () => {
@@ -237,6 +244,7 @@ for (const scenario of windowCases) {
           },
         };
         const startCtx: StartCtx = {
+          ...NO_OUTPUT_CTX,
           ...common,
           modelBanner: async () => 'injected banner must not bypass preflight',
           runPlanner: async () => {
@@ -263,6 +271,7 @@ for (const scenario of windowCases) {
               : await runMergePr(
                   { kind: 'merge-pr', pr: 7, resume: false },
                   {
+                    ...NO_OUTPUT_CTX,
                     ...common,
                     runMergeFlow: async () => {
                       flowCalls++;
@@ -303,6 +312,7 @@ test('runStart: happy path → initialises state, calls runLoop, exits 0', async
     const result = await runStart(
       { kind: 'start', goal: 'add jwt auth', criteria: 'tests pass' },
       {
+        ...NO_OUTPUT_CTX,
         cwd: repo.path,
         homeDir: home.path,
         env: { OPENROUTER_API_KEY: FAKE_KEY },
@@ -346,6 +356,7 @@ test('runStart: constructs a Logger and threads it into the loop input (finding 
     const result = await runStart(
       { kind: 'start', goal: 'add jwt auth' },
       {
+        ...NO_OUTPUT_CTX,
         cwd: repo.path,
         homeDir: home.path,
         env: { OPENROUTER_API_KEY: FAKE_KEY },
@@ -375,6 +386,7 @@ test('runStart: releases the run lock when the run ends', async () => {
     const result = await runStart(
       { kind: 'start', goal: 'add jwt auth' },
       {
+        ...NO_OUTPUT_CTX,
         cwd: repo.path,
         homeDir: home.path,
         env: { OPENROUTER_API_KEY: FAKE_KEY },
@@ -417,6 +429,7 @@ test('runStart: releases the keep-alive transport when the run ends', async () =
     const result = await runStart(
       { kind: 'start', goal: 'add jwt auth' },
       {
+        ...NO_OUTPUT_CTX,
         cwd: repo.path,
         homeDir: home.path,
         env: { OPENROUTER_API_KEY: FAKE_KEY },
@@ -443,6 +456,7 @@ test('runStart: a throwing loop still releases the keep-alive transport', async 
     const result = await runStart(
       { kind: 'start', goal: 'add jwt auth' },
       {
+        ...NO_OUTPUT_CTX,
         cwd: repo.path,
         homeDir: home.path,
         env: { OPENROUTER_API_KEY: FAKE_KEY },
@@ -472,6 +486,7 @@ test('runStart: another run holds the state dir → exit 1, loop never runs', as
     const result = await runStart(
       { kind: 'start', goal: 'add jwt auth' },
       {
+        ...NO_OUTPUT_CTX,
         cwd: repo.path,
         homeDir: home.path,
         env: { OPENROUTER_API_KEY: FAKE_KEY },
@@ -523,6 +538,40 @@ test('runStart: prints the auto-merge banner to stdout when auto-merge is on (de
   }
 });
 
+test('runStart: dispatch output stays out of the test child process.stdout (nodejs/node#64061)', async () => {
+  const repo = await makeTempRepo({ withClaudeMd: true });
+  const home = await tempHome();
+  const originalWrite = process.stdout.write;
+  const rawChunks: string[] = [];
+  // Absent ctx.stdout, runStart writes banners via process.stdout.write. Capture those raw bytes
+  // instead of letting node:test serialise non-ASCII bytes down its result pipe (nodejs/node#64061).
+  process.stdout.write = ((chunk: string | Uint8Array) => {
+    rawChunks.push(typeof chunk === 'string' ? chunk : Buffer.from(chunk).toString('utf8'));
+    return true;
+  }) as typeof process.stdout.write;
+  try {
+    const result = await runStart(
+      { kind: 'start', goal: 'g' },
+      {
+        ...NO_OUTPUT_CTX,
+        cwd: repo.path,
+        homeDir: home.path,
+        env: { OPENROUTER_API_KEY: FAKE_KEY },
+        authStatus: okAuth(),
+        checkModelWindows: async () => {},
+        resolveStyle: okStyle(),
+        runLoop: async () => ({ kind: 'success', outcomes: [] }),
+      },
+    );
+    assertEqual(result.code, 0, result.message);
+    assert.deepEqual(rawChunks, [], 'dispatch output must not reach process.stdout');
+  } finally {
+    process.stdout.write = originalWrite;
+    await repo.cleanup();
+    await home.cleanup();
+  }
+});
+
 test('runStart: --no-automerge suppresses the banner', async () => {
   const repo = await makeTempRepo({ withClaudeMd: true });
   const home = await tempHome();
@@ -565,6 +614,7 @@ test('runStart: --pr-per-task with --no-automerge → exit 1, loop never runs', 
     const result = await runStart(
       { kind: 'start', goal: 'g', prPerTask: true, autoMerge: false },
       {
+        ...NO_OUTPUT_CTX,
         cwd: repo.path,
         homeDir: home.path,
         env: { OPENROUTER_API_KEY: FAKE_KEY },
@@ -595,6 +645,7 @@ test('runStart: --pr-per-task with config autoMerge:false → exit 1 (config pat
     const result = await runStart(
       { kind: 'start', goal: 'g', prPerTask: true },
       {
+        ...NO_OUTPUT_CTX,
         cwd: repo.path,
         homeDir: home.path,
         env: { OPENROUTER_API_KEY: FAKE_KEY },
@@ -620,6 +671,7 @@ test('runStart: missing API key → exit 1 with actionable message', async () =>
     const result = await runStart(
       { kind: 'start', goal: 'g' },
       {
+        ...NO_OUTPUT_CTX,
         cwd: repo.path,
         homeDir: home.path,
         env: {},
@@ -646,6 +698,7 @@ test('runStart: no CLAUDE.md/AGENTS.md and no --style → proceeds with a defaul
     const result = await runStart(
       { kind: 'start', goal: 'g' },
       {
+        ...NO_OUTPUT_CTX,
         cwd: repo.path,
         homeDir: home.path,
         env: { OPENROUTER_API_KEY: FAKE_KEY },
@@ -678,6 +731,7 @@ test('runStart: no CLAUDE.md/AGENTS.md notice goes through ctx.stderr, not bare 
     const result = await runStart(
       { kind: 'start', goal: 'g' },
       {
+        ...NO_OUTPUT_CTX,
         cwd: repo.path,
         homeDir: home.path,
         env: { OPENROUTER_API_KEY: FAKE_KEY },
@@ -703,6 +757,7 @@ test('runStart: gh not authenticated → exit 1', async () => {
     const result = await runStart(
       { kind: 'start', goal: 'g' },
       {
+        ...NO_OUTPUT_CTX,
         cwd: repo.path,
         homeDir: home.path,
         env: { OPENROUTER_API_KEY: FAKE_KEY },
@@ -725,6 +780,7 @@ test('runStart: authStatus throws → exit 1 carrying error message', async () =
     const result = await runStart(
       { kind: 'start', goal: 'g' },
       {
+        ...NO_OUTPUT_CTX,
         cwd: repo.path,
         homeDir: home.path,
         env: { OPENROUTER_API_KEY: FAKE_KEY },
@@ -751,6 +807,7 @@ test('runStart: WorkLoopResult.blocked → exit 1 carrying reason', async () => 
     const result = await runStart(
       { kind: 'start', goal: 'g' },
       {
+        ...NO_OUTPUT_CTX,
         cwd: repo.path,
         homeDir: home.path,
         env: { OPENROUTER_API_KEY: FAKE_KEY },
@@ -779,6 +836,7 @@ test('runStart: awaiting-pr (--no-automerge) → exit 0 with merge-pr instructio
     const result = await runStart(
       { kind: 'start', goal: 'g', autoMerge: false },
       {
+        ...NO_OUTPUT_CTX,
         cwd: repo.path,
         homeDir: home.path,
         env: { OPENROUTER_API_KEY: FAKE_KEY },
@@ -805,6 +863,7 @@ test('runStart: loop cancelled → exit 2', async () => {
     const result = await runStart(
       { kind: 'start', goal: 'g' },
       {
+        ...NO_OUTPUT_CTX,
         cwd: repo.path,
         homeDir: home.path,
         env: { OPENROUTER_API_KEY: FAKE_KEY },
@@ -829,6 +888,7 @@ test('runStart: session-cap → exit 0', async () => {
     const result = await runStart(
       { kind: 'start', goal: 'g' },
       {
+        ...NO_OUTPUT_CTX,
         cwd: repo.path,
         homeDir: home.path,
         env: { OPENROUTER_API_KEY: FAKE_KEY },
@@ -859,6 +919,7 @@ test('runStart: CLI overrides reach the persisted run state', async () => {
         concurrency: 2,
       },
       {
+        ...NO_OUTPUT_CTX,
         cwd: repo.path,
         homeDir: home.path,
         env: { OPENROUTER_API_KEY: FAKE_KEY },
@@ -888,6 +949,7 @@ test('runStart: --max-fix-attempts reaches the resolved config handed to the loo
     await runStart(
       { kind: 'start', goal: 'g', maxFixAttempts: 2 },
       {
+        ...NO_OUTPUT_CTX,
         cwd: repo.path,
         homeDir: home.path,
         env: { OPENROUTER_API_KEY: FAKE_KEY },
@@ -915,6 +977,7 @@ test('runStart: without --max-fix-attempts the loop gets the default cap (issue 
     await runStart(
       { kind: 'start', goal: 'g' },
       {
+        ...NO_OUTPUT_CTX,
         cwd: repo.path,
         homeDir: home.path,
         env: { OPENROUTER_API_KEY: FAKE_KEY },
@@ -943,6 +1006,7 @@ test('runStart: threads the resolved llmStepTimeoutMs into both the style-digest
     await runStart(
       { kind: 'start', goal: 'g' },
       {
+        ...NO_OUTPUT_CTX,
         cwd: repo.path,
         homeDir: home.path,
         env: { OPENROUTER_API_KEY: FAKE_KEY },
@@ -997,6 +1061,7 @@ test('runStart: fresh run invokes runPlanner before runLoop, persists prGroups +
     const result = await runStart(
       { kind: 'start', goal: 'add a hello.txt with the word hi', criteria: 'file exists' },
       {
+        ...NO_OUTPUT_CTX,
         cwd: repo.path,
         homeDir: home.path,
         env: { OPENROUTER_API_KEY: FAKE_KEY },
@@ -1042,6 +1107,7 @@ test('runStart: resume (existing state.json) skips runPlanner, preserves prior p
     const result = await runStart(
       { kind: 'start', goal: 'add hello' },
       {
+        ...NO_OUTPUT_CTX,
         cwd: repo.path,
         homeDir: home.path,
         env: { OPENROUTER_API_KEY: FAKE_KEY },
@@ -1080,6 +1146,7 @@ test('runStart: an unparseable state.json is replaced, not treated as a run to p
     const result = await runStart(
       { kind: 'start', goal: 'add hello' },
       {
+        ...NO_OUTPUT_CTX,
         cwd: repo.path,
         homeDir: home.path,
         env: { OPENROUTER_API_KEY: FAKE_KEY },
@@ -1120,6 +1187,7 @@ test('runStart: a state.json from a newer aitm is refused, never replaced', asyn
     const result = await runStart(
       { kind: 'start', goal: 'add hello' },
       {
+        ...NO_OUTPUT_CTX,
         cwd: repo.path,
         homeDir: home.path,
         env: { OPENROUTER_API_KEY: FAKE_KEY },
@@ -1167,6 +1235,7 @@ test('runStart: resume with empty prGroups (prior planning blocked) re-runs runP
     const result = await runStart(
       { kind: 'start', goal: 'add hello' },
       {
+        ...NO_OUTPUT_CTX,
         cwd: repo.path,
         homeDir: home.path,
         env: { OPENROUTER_API_KEY: FAKE_KEY },
@@ -1200,6 +1269,7 @@ test('runStart: runPlanner blocked → exit 1 with reason, runLoop not invoked',
     const result = await runStart(
       { kind: 'start', goal: 'unbuildable' },
       {
+        ...NO_OUTPUT_CTX,
         cwd: repo.path,
         homeDir: home.path,
         env: { OPENROUTER_API_KEY: FAKE_KEY },
@@ -1233,6 +1303,7 @@ test('runStart: default resolveStyle reuses cached coding-style.md (no LLM call)
     const result = await runStart(
       { kind: 'start', goal: 'g' },
       {
+        ...NO_OUTPUT_CTX,
         cwd: repo.path,
         homeDir: home.path,
         env: { OPENROUTER_API_KEY: FAKE_KEY },
@@ -1266,6 +1337,7 @@ test('runStart: resolveStyle failure never blocks → falls back to raw agent-co
     const result = await runStart(
       { kind: 'start', goal: 'g' },
       {
+        ...NO_OUTPUT_CTX,
         cwd: repo.path,
         homeDir: home.path,
         env: { OPENROUTER_API_KEY: FAKE_KEY },
@@ -1297,6 +1369,7 @@ test('runStart: the run abort signal reaches the style-digest call', async () =>
     const result = await runStart(
       { kind: 'start', goal: 'g' },
       {
+        ...NO_OUTPUT_CTX,
         cwd: repo.path,
         homeDir: home.path,
         env: { OPENROUTER_API_KEY: FAKE_KEY },
@@ -1414,6 +1487,7 @@ test('runMergePr: happy path with --pr override', async () => {
     const result = await runMergePr(
       { kind: 'merge-pr', resume: true, pr: 99 },
       {
+        ...NO_OUTPUT_CTX,
         cwd: repo.path,
         homeDir: home.path,
         env: { OPENROUTER_API_KEY: FAKE_KEY },
@@ -1447,6 +1521,7 @@ test('runMergePr: the run abort signal reaches the style-digest call', async () 
     const result = await runMergePr(
       { kind: 'merge-pr', resume: true, pr: 99 },
       {
+        ...NO_OUTPUT_CTX,
         cwd: repo.path,
         homeDir: home.path,
         env: { OPENROUTER_API_KEY: FAKE_KEY },
@@ -1486,6 +1561,7 @@ test('runMergePr: config-resolution warnings go through ctx.stderr, not bare pro
     const result = await runMergePr(
       { kind: 'merge-pr', resume: true, pr: 99 },
       {
+        ...NO_OUTPUT_CTX,
         cwd: repo.path,
         homeDir: home.path,
         env: { OPENROUTER_API_KEY: FAKE_KEY },
@@ -1513,6 +1589,7 @@ test('runMergePr: constructs a Logger and threads it into the merge flow (findin
     const result = await runMergePr(
       { kind: 'merge-pr', resume: true, pr: 99 },
       {
+        ...NO_OUTPUT_CTX,
         cwd: repo.path,
         homeDir: home.path,
         env: { OPENROUTER_API_KEY: FAKE_KEY },
@@ -1583,6 +1660,7 @@ test('runMergePr: releases the keep-alive transport when the flow ends', async (
     const result = await runMergePr(
       { kind: 'merge-pr', resume: true, pr: 99 },
       {
+        ...NO_OUTPUT_CTX,
         cwd: repo.path,
         homeDir: home.path,
         env: { OPENROUTER_API_KEY: FAKE_KEY },
@@ -1611,6 +1689,7 @@ test('runMergePr: another run holds the state dir → exit 1, flow never runs', 
     const result = await runMergePr(
       { kind: 'merge-pr', resume: true, pr: 99 },
       {
+        ...NO_OUTPUT_CTX,
         cwd: repo.path,
         homeDir: home.path,
         env: { OPENROUTER_API_KEY: FAKE_KEY },
@@ -1641,6 +1720,7 @@ test('runMergePr: threads --max-iterations through to the flow', async () => {
     const result = await runMergePr(
       { kind: 'merge-pr', resume: true, pr: 12, maxIterations: 7 },
       {
+        ...NO_OUTPUT_CTX,
         cwd: repo.path,
         homeDir: home.path,
         env: { OPENROUTER_API_KEY: FAKE_KEY },
@@ -1669,6 +1749,7 @@ test('runMergePr: flow cancelled → exit 2', async () => {
     const result = await runMergePr(
       { kind: 'merge-pr', resume: true, pr: 5 },
       {
+        ...NO_OUTPUT_CTX,
         cwd: repo.path,
         homeDir: home.path,
         env: { OPENROUTER_API_KEY: FAKE_KEY },
@@ -1695,6 +1776,7 @@ test('runMergePr: flow blocked (iteration cap exhausted) → exit 1', async () =
     const result = await runMergePr(
       { kind: 'merge-pr', resume: true, pr: 5 },
       {
+        ...NO_OUTPUT_CTX,
         cwd: repo.path,
         homeDir: home.path,
         env: { OPENROUTER_API_KEY: FAKE_KEY },
@@ -1725,6 +1807,7 @@ test('runMergePr: flow blocked (rebase conflict) → exit 1', async () => {
     const result = await runMergePr(
       { kind: 'merge-pr', resume: true, pr: 5 },
       {
+        ...NO_OUTPUT_CTX,
         cwd: repo.path,
         homeDir: home.path,
         env: { OPENROUTER_API_KEY: FAKE_KEY },
@@ -1755,6 +1838,7 @@ test('runMergePr: falls back to state.currentPr when --pr absent', async () => {
     const result = await runMergePr(
       { kind: 'merge-pr', resume: true },
       {
+        ...NO_OUTPUT_CTX,
         cwd: repo.path,
         homeDir: home.path,
         env: { OPENROUTER_API_KEY: FAKE_KEY },
@@ -1786,6 +1870,7 @@ test('runMergePr: resume false ignores stale persisted currentPr, takes over cur
     const result = await runMergePr(
       { kind: 'merge-pr', resume: false },
       {
+        ...NO_OUTPUT_CTX,
         cwd: repo.path,
         homeDir: home.path,
         env: { OPENROUTER_API_KEY: FAKE_KEY },
@@ -1822,6 +1907,7 @@ test('runMergePr: resume false on a mid-plan run → re-points currentPr, keeps 
     const result = await runMergePr(
       { kind: 'merge-pr', resume: false, pr: 88 },
       {
+        ...NO_OUTPUT_CTX,
         cwd: repo.path,
         homeDir: home.path,
         env: { OPENROUTER_API_KEY: FAKE_KEY },
@@ -1864,6 +1950,7 @@ test('runMergePr: resume false with no prior state → synthesizes and persists 
     const result = await runMergePr(
       { kind: 'merge-pr', resume: false, pr: 42 },
       {
+        ...NO_OUTPUT_CTX,
         cwd: repo.path,
         homeDir: home.path,
         env: { OPENROUTER_API_KEY: FAKE_KEY },
@@ -1902,6 +1989,7 @@ test('runMergePr: resume false with unreadable state → exit 1, file untouched'
     const result = await runMergePr(
       { kind: 'merge-pr', resume: false, pr: 88 },
       {
+        ...NO_OUTPUT_CTX,
         cwd: repo.path,
         homeDir: home.path,
         env: { OPENROUTER_API_KEY: FAKE_KEY },
@@ -1935,6 +2023,7 @@ test('runMergePr: no state file + --pr synthesizes state and runs the flow', asy
     const result = await runMergePr(
       { kind: 'merge-pr', resume: true, pr: 42 },
       {
+        ...NO_OUTPUT_CTX,
         cwd: repo.path,
         homeDir: home.path,
         env: { OPENROUTER_API_KEY: FAKE_KEY },
@@ -1970,6 +2059,7 @@ test('runMergePr: no state, no --pr, no branch PR → exit 1 with help', async (
     const result = await runMergePr(
       { kind: 'merge-pr', resume: true },
       {
+        ...NO_OUTPUT_CTX,
         cwd: repo.path,
         homeDir: home.path,
         env: { OPENROUTER_API_KEY: FAKE_KEY },
@@ -1998,6 +2088,7 @@ test('runMergePr: missing API key → exit 1, flow not invoked', async () => {
     const result = await runMergePr(
       { kind: 'merge-pr', resume: true },
       {
+        ...NO_OUTPUT_CTX,
         cwd: repo.path,
         homeDir: home.path,
         env: {},
@@ -2026,6 +2117,7 @@ test('runMergePr: authStatus throws → exit 1 carrying error message', async ()
     const result = await runMergePr(
       { kind: 'merge-pr', resume: true },
       {
+        ...NO_OUTPUT_CTX,
         cwd: repo.path,
         homeDir: home.path,
         env: { OPENROUTER_API_KEY: FAKE_KEY },
@@ -2053,6 +2145,7 @@ test('runMergePr: no --pr and no currentPr → exit 1', async () => {
     const result = await runMergePr(
       { kind: 'merge-pr', resume: true },
       {
+        ...NO_OUTPUT_CTX,
         cwd: repo.path,
         homeDir: home.path,
         env: { OPENROUTER_API_KEY: FAKE_KEY },
@@ -2082,7 +2175,11 @@ test('runConfig set → file persisted, exit 0', async () => {
         key: 'models.smart',
         value: 'anthropic/claude-opus-4.7',
       },
-      { cwd: repo.path, homeDir: home.path },
+      {
+        ...NO_OUTPUT_CTX,
+        cwd: repo.path,
+        homeDir: home.path,
+      },
     );
     assertEqual(result.code, 0, result.message);
     const raw = await readFile(join(home.path, '.aitm.json'), 'utf8');
@@ -2264,7 +2361,7 @@ test('runConfig list --effective → no credentials surfaces the actionable erro
   try {
     const result = await runConfig(
       { kind: 'config-list', scope: 'global', effective: true },
-      { cwd: repo.path, homeDir: home.path, env: {}, stdout: () => {} },
+      { ...NO_OUTPUT_CTX, cwd: repo.path, homeDir: home.path, env: {} },
     );
     assert.equal(result.code, 1);
     assert.match(result.message ?? '', /No OpenRouter API key found/);
@@ -2281,7 +2378,11 @@ test('runConfig unset → key removed, exit 0', async () => {
     await writeFile(join(home.path, '.aitm.json'), JSON.stringify({ maxPrs: 4 }));
     const result = await runConfig(
       { kind: 'config-unset', scope: 'global', key: 'maxPrs' },
-      { cwd: repo.path, homeDir: home.path },
+      {
+        ...NO_OUTPUT_CTX,
+        cwd: repo.path,
+        homeDir: home.path,
+      },
     );
     assert.equal(result.code, 0);
     const parsed = JSON.parse(await readFile(join(home.path, '.aitm.json'), 'utf8')) as Record<
@@ -2301,7 +2402,11 @@ test('runConfig set with invalid value → exit 1', async () => {
   try {
     const result = await runConfig(
       { kind: 'config-set', scope: 'global', key: 'maxPrs', value: '"five"' },
-      { cwd: repo.path, homeDir: home.path },
+      {
+        ...NO_OUTPUT_CTX,
+        cwd: repo.path,
+        homeDir: home.path,
+      },
     );
     assert.equal(result.code, 1);
     assert.match(result.message ?? '', /maxPrs/);
@@ -2334,7 +2439,7 @@ test('runProfile: add then list shows the profile with a masked key', async () =
   try {
     const add = await runProfile(
       { kind: 'profile-add', name: 'z.ai', preset: 'zai', apiKey: 'sk-or-supersecret-1234' },
-      { homeDir: home.path, stdout: () => {} },
+      { ...NO_OUTPUT_CTX, homeDir: home.path },
     );
     assert.equal(add.code, 0);
     const sink = collectStdout();
@@ -2360,7 +2465,7 @@ test('runProfile: add --api-key-stdin reads the key from stdin (never argv)', as
       { kind: 'profile-add', name: 'z.ai', preset: 'zai', apiKeyStdin: true },
       {
         homeDir: home.path,
-        stdout: () => {},
+        ...NO_OUTPUT_CTX,
         stderr: err.out,
         readStdin: async () => 'sk-or-fromstdin-9999\n',
       },
@@ -2382,7 +2487,7 @@ test('runProfile: add --api-key on argv still works but warns about exposure', a
     const err = collectStdout();
     const add = await runProfile(
       { kind: 'profile-add', name: 'z.ai', preset: 'zai', apiKey: 'sk-or-argv-1234' },
-      { homeDir: home.path, stdout: () => {}, stderr: err.out },
+      { homeDir: home.path, ...NO_OUTPUT_CTX, stderr: err.out },
     );
     assert.equal(add.code, 0);
     assert.match(err.text(), /--api-key-stdin/);
@@ -2397,7 +2502,7 @@ test('runProfile: add --api-key-stdin with empty stdin exits 1', async () => {
   try {
     const res = await runProfile(
       { kind: 'profile-add', name: 'z.ai', preset: 'zai', apiKeyStdin: true },
-      { homeDir: home.path, stdout: () => {}, readStdin: async () => '  \n' },
+      { homeDir: home.path, ...NO_OUTPUT_CTX, readStdin: async () => '  \n' },
     );
     assert.equal(res.code, 1);
     assert.match(res.message ?? '', /stdin/);
@@ -2448,7 +2553,7 @@ test('runProfile: use on an unknown profile exits 1 with a helpful message', asy
   try {
     const res = await runProfile(
       { kind: 'profile-use', name: 'ghost' },
-      { homeDir: home.path, stdout: () => {} },
+      { ...NO_OUTPUT_CTX, homeDir: home.path },
     );
     assert.equal(res.code, 1);
     assert.match(res.message ?? '', /Unknown profile "ghost"/);
@@ -2462,7 +2567,7 @@ test('runProfile: show masks the key in its JSON output', async () => {
   try {
     await runProfile(
       { kind: 'profile-add', name: 'z.ai', preset: 'zai', apiKey: 'sk-or-supersecret-1234' },
-      { homeDir: home.path, stdout: () => {} },
+      { ...NO_OUTPUT_CTX, homeDir: home.path },
     );
     const sink = collectStdout();
     const res = await runProfile(
@@ -2481,7 +2586,7 @@ test('runProfile: get returns a single field value', async () => {
   try {
     await runProfile(
       { kind: 'profile-add', name: 'z.ai', preset: 'zai' },
-      { homeDir: home.path, stdout: () => {} },
+      { ...NO_OUTPUT_CTX, homeDir: home.path },
     );
     const sink = collectStdout();
     const res = await runProfile(
@@ -2500,7 +2605,7 @@ test('runProfile: rename renames the profile and reports success', async () => {
   try {
     await runProfile(
       { kind: 'profile-add', name: 'z.ai', preset: 'zai' },
-      { homeDir: home.path, stdout: () => {} },
+      { ...NO_OUTPUT_CTX, homeDir: home.path },
     );
     const sink = collectStdout();
     const res = await runProfile(
@@ -2527,15 +2632,15 @@ test('runProfile: rename to an existing name exits 1', async () => {
   try {
     await runProfile(
       { kind: 'profile-add', name: 'z.ai', preset: 'zai' },
-      { homeDir: home.path, stdout: () => {} },
+      { ...NO_OUTPUT_CTX, homeDir: home.path },
     );
     await runProfile(
       { kind: 'profile-add', name: 'openrouter', preset: 'openrouter' },
-      { homeDir: home.path, stdout: () => {} },
+      { ...NO_OUTPUT_CTX, homeDir: home.path },
     );
     const res = await runProfile(
       { kind: 'profile-rename', from: 'z.ai', to: 'openrouter' },
-      { homeDir: home.path, stdout: () => {} },
+      { ...NO_OUTPUT_CTX, homeDir: home.path },
     );
     assert.equal(res.code, 1);
     assert.match(res.message ?? '', /already exists/);
@@ -2633,7 +2738,7 @@ test('runClean prompts without --force; a denied confirm leaves state intact, ex
       { kind: 'clean', force: false },
       {
         cwd,
-        stdout: () => {},
+        ...NO_OUTPUT_CTX,
         confirm: async (q) => {
           asked.push(q);
           return false;
@@ -2659,7 +2764,7 @@ test('runClean with an approving confirm deletes the state dir', async () => {
   try {
     const exit = await runClean(
       { kind: 'clean', force: false },
-      { cwd, stdout: () => {}, confirm: async () => true },
+      { cwd, ...NO_OUTPUT_CTX, confirm: async () => true },
     );
     assert.deepEqual(exit, { code: 0 });
     assert.equal(await exists(join(stateDir, 'state.json')), false);
@@ -2681,6 +2786,7 @@ test('runResume: reuses the persisted goal and criteria instead of retyping them
     const result = await runResume(
       { kind: 'resume' },
       {
+        ...NO_OUTPUT_CTX,
         cwd: repo.path,
         homeDir: home.path,
         env: { OPENROUTER_API_KEY: FAKE_KEY },
@@ -2712,6 +2818,7 @@ test('runResume: start flags still apply to the resumed run', async () => {
     await runResume(
       { kind: 'resume', maxPrs: 2 },
       {
+        ...NO_OUTPUT_CTX,
         cwd: repo.path,
         homeDir: home.path,
         env: { OPENROUTER_API_KEY: FAKE_KEY },
@@ -2739,6 +2846,7 @@ test('runResume: a directory that never started says so, and does not run the lo
     const result = await runResume(
       { kind: 'resume' },
       {
+        ...NO_OUTPUT_CTX,
         cwd: repo.path,
         homeDir: home.path,
         env: { OPENROUTER_API_KEY: FAKE_KEY },
@@ -2885,6 +2993,7 @@ test('runResume: a completed run reports "already complete" and does not run the
     const result = await runResume(
       { kind: 'resume' },
       {
+        ...NO_OUTPUT_CTX,
         cwd: repo.path,
         homeDir: home.path,
         env: { OPENROUTER_API_KEY: FAKE_KEY },
@@ -2920,6 +3029,7 @@ test('runResume: an unreadable state dir reports the real failure, not "nothing 
     const result = await runResume(
       { kind: 'resume' },
       {
+        ...NO_OUTPUT_CTX,
         cwd: repo.path,
         homeDir: home.path,
         env: { OPENROUTER_API_KEY: FAKE_KEY },
@@ -2947,6 +3057,7 @@ test('runResume: an unreadable state dir reports the real failure, not "nothing 
 test('runMcpLogin: drives the injected performOAuth seam and prints the config snippet', async () => {
   let receivedInput: unknown;
   const ctx: McpLoginCtx = {
+    ...NO_OUTPUT_CTX,
     performOAuth: async (input) => {
       receivedInput = input;
       return {
@@ -2977,6 +3088,7 @@ test('runMcpLogin: drives the injected performOAuth seam and prints the config s
 test('runMcpLogin: forwards callbackUrl and timeout overrides to the seam', async () => {
   let receivedInput: unknown;
   const ctx: McpLoginCtx = {
+    ...NO_OUTPUT_CTX,
     performOAuth: async (input) => {
       receivedInput = input;
       return {
@@ -3007,6 +3119,7 @@ test('runMcpLogin: forwards callbackUrl and timeout overrides to the seam', asyn
 
 test('runMcpLogin: a rejecting performOAuth seam → exit 1 carrying the error message', async () => {
   const ctx: McpLoginCtx = {
+    ...NO_OUTPUT_CTX,
     performOAuth: async () => {
       throw new Error('state mismatch');
     },

@@ -14,7 +14,7 @@
     },
     "packages/ai-claude-compat": {
       "name": "@developerz.ai/ai-claude-compat",
-      "version": "0.0.57",
+      "version": "0.0.58",
       "dependencies": {
         "ai": "^7.0.181",
         "execa": "^9.6.1",
@@ -23,13 +23,13 @@
     },
     "packages/aitm": {
       "name": "@developerz.ai/aitm",
-      "version": "0.0.57",
+      "version": "0.0.58",
       "bin": {
         "aitm": "./dist/cli/cli.js",
       },
       "dependencies": {
         "@ai-sdk/mcp": "^2.0.104",
-        "@developerz.ai/ai-claude-compat": "0.0.57",
+        "@developerz.ai/ai-claude-compat": "0.0.58",
         "@openrouter/ai-sdk-provider": "^3.1.0",
         "ai": "^7.0.181",
         "execa": "^9.6.1",

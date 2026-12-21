@@ -15,7 +15,7 @@ import { parse } from 'yaml';
 import { z } from 'zod';
 
 // Matches only an explicit Node floor statement ("Node ≥ 22" / "Node >= 22") —
-// never a bare ">=20" from a dependency range or the Deno ≥ 1.40 clause, which
+// never a bare ">=20" from a dependency range or the Deno ≥ 2.0 clause, which
 // would let a Node-floor drift pass the guard.
 function nodeFloorPatternOf(majorVersion: number): RegExp {
   return new RegExp(`Node\\s*(?:≥|>=)\\s*${majorVersion}\\b`);

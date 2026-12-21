@@ -55,6 +55,8 @@ deno install -g -A -n aitm npm:@developerz.ai/aitm   # Deno 2
 
 ## 🚀 快速上手
 
+运行此代码块前请先启动 Bash，即使默认 shell 是 zsh 也一样。
+
 ```bash
 read -rs -p "OpenRouter API key: " OPENROUTER_API_KEY; echo
 export OPENROUTER_API_KEY
@@ -193,6 +195,8 @@ aitm config list
 
 **Profile**（配置档）把 provider 的三要素（key + base URL + 各档位的模型）打包在一个名字下，一条命令就能切换整套 provider，用法和版本管理器一样（类似 `nvm use`）：
 
+运行此代码块前请先启动 Bash，即使默认 shell 是 zsh 也一样。
+
 ```bash
 # Enter each key at the hidden prompt; it is passed on stdin, not in arguments.
 read -rs -p "OpenRouter API key: " API_KEY; echo
@@ -240,6 +244,8 @@ aitm config set fallbackModels.coding '["anthropic/claude-opus-4.7","openai/gpt-
 完整说明见 [`docs/providers.md`](packages/aitm/docs/providers.md)；profile 命令参考见 [`docs/commands/profile.md`](packages/aitm/docs/commands/profile.md)。
 
 ## 🧪 在沙箱仓库上试一试
+
+运行此代码块前请先启动 Bash，即使默认 shell 是 zsh 也一样。
 
 ```bash
 # 1. Create a throwaway repo (private, with a first commit) and clone it

@@ -55,6 +55,8 @@ Plain ESM, published to npm. No runtime lock-in.
 
 ## 🚀 Quickstart
 
+Start Bash before running this block, including when your default shell is zsh.
+
 ```bash
 read -rs -p "OpenRouter API key: " OPENROUTER_API_KEY; echo
 export OPENROUTER_API_KEY
@@ -200,6 +202,8 @@ See [`docs/config.md`](packages/aitm/docs/config.md) for the full schema.
 
 **Profiles** bundle the provider triple (key + base URL + per-tier models) under a name, so you switch the whole provider in one command — version-manager style (think `nvm use`):
 
+Start Bash before running this block, including when your default shell is zsh.
+
 ```bash
 # Enter each key at the hidden prompt; it is passed on stdin, not in arguments.
 read -rs -p "OpenRouter API key: " API_KEY; echo
@@ -247,6 +251,8 @@ Every subagent call carries tool definitions (the `submit` contract), so **`requ
 Full walkthrough in [`docs/providers.md`](packages/aitm/docs/providers.md); profile command reference in [`docs/commands/profile.md`](packages/aitm/docs/commands/profile.md).
 
 ## 🧪 Try it on a sandbox repo
+
+Start Bash before running this block, including when your default shell is zsh.
 
 ```bash
 # 1. Create a throwaway repo (private, with a first commit) and clone it

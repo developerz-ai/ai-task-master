@@ -33,7 +33,7 @@ $ARGUMENTS
 
 ## Hard rules (from CLAUDE.md — non-negotiable)
 
-**OpenRouter only** — no Anthropic SDK, ever; inference flows through `Credentials` (`OPENROUTER_API_KEY`). **SOLID / SRP** — one responsibility per module. **Every module ships a paired `*.test.ts` — no test, no merge.** **Portability is a hard requirement** — runs unchanged on Bun, Node ≥ 20, Deno ≥ 1.40; use `node:fs/promises`, `node:child_process`/`execa`, web `fetch`; no `Bun.file`/`Bun.$`/`Bun.spawn` in shipped code. **ESM only.** Named exports only. Files kebab-case, types PascalCase, functions camelCase. **`gh` is shelled out to from `GitHubClient` and nowhere else.** **Conventional commits, no co-author trailers.**
+**OpenRouter only** — no Anthropic SDK, ever; inference flows through `Credentials` (`OPENROUTER_API_KEY`). **SOLID / SRP** — one responsibility per module. **Every module ships a paired `*.test.ts` — no test, no merge.** **Portability is a hard requirement** — runs unchanged on Bun, Node ≥ 22, Deno ≥ 1.40; use `node:fs/promises`, `node:child_process`/`execa`, web `fetch`; no `Bun.file`/`Bun.$`/`Bun.spawn` in shipped code. **ESM only.** Named exports only. Files kebab-case, types PascalCase, functions camelCase. **`gh` is shelled out to from `GitHubClient` and nowhere else.** **Conventional commits, no co-author trailers.**
 
 ## Output
 

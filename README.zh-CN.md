@@ -56,12 +56,13 @@ deno install -g -A -n aitm npm:@developerz.ai/aitm   # Deno 2
 ## 🚀 快速上手
 
 ```bash
-export OPENROUTER_API_KEY=sk-or-...
+read -rs -p "OpenRouter API key: " OPENROUTER_API_KEY; echo
+export OPENROUTER_API_KEY
 cd path/to/your/repo
 aitm start "add JWT auth to /login" --max-prs 3
 ```
 
-`aitm` 会把目标规划成最多 3 个 PR 大小的组，每组开一个分支，并行推进，逐个开 PR、盯 CI、处理 review 评论，最后**自动合并**。需要人工把关？
+`aitm` 会把目标规划成最多 3 个 PR 大小的组，每组开一个分支，依次推进，逐个开 PR、盯 CI、处理 review 评论，最后**自动合并**。需要人工把关？
 
 ```bash
 aitm start "migrate Mongo → Postgres" --no-automerge
@@ -77,7 +78,7 @@ aitm merge-pr
 | --- | --- | --- |
 | 🔐 端到端加一个功能 | `aitm start "add password reset flow"` | 拆成 schema + 接口 + 邮件 + 测试，每块一个 PR |
 | 🧹 跨多个文件重构 | `aitm start "rename Logger to Tracer everywhere" --max-prs 1` | 一个大范围的 PR，合并前跑完整测试 |
-| 🐛 Bug 工单 → 修复 | `aitm start "$(gh issue view 412 --json title,body -q '.title + \"\\n\\n\" + .body')"` | 读取 issue，交付一个 PR，并关联回 issue |
+| 🐛 Bug 工单 → 修复 | `aitm start "$(gh issue view 412 --json title,body -q '.title + "\n\n" + .body')"` | 读取 issue，交付一个 PR，并关联回 issue |
 | 🧪 提高测试覆盖率 | `aitm start "add tests for src/billing/* until 90% coverage" --max-sessions 20` | 反复迭代，直到达到覆盖率目标，或用完 session 上限 |
 | 📚 整理文档 | `aitm start "document every public export in src/api"` | 每个包一个 PR，以 draft 形式开出供 review |
 | ⬆️ 升级依赖 | `aitm start "bump zod to v4 and fix all type errors"` | 升版本、修错、跑测试、开 PR；遇到冲突会标为 `blocked` |
@@ -193,9 +194,13 @@ aitm config list
 **Profile**（配置档）把 provider 的三要素（key + base URL + 各档位的模型）打包在一个名字下，一条命令就能切换整套 provider，用法和版本管理器一样（类似 `nvm use`）：
 
 ```bash
-# Create profiles from built-in presets (openrouter | zai), add your key:
-aitm profile add openrouter --preset openrouter --api-key "sk-or-..."
-aitm profile add z.ai       --preset zai        --api-key "<your z.ai key>"
+# Enter each key at the hidden prompt; it is passed on stdin, not in arguments.
+read -rs -p "OpenRouter API key: " API_KEY; echo
+printf '%s' "$API_KEY" | aitm profile add openrouter --preset openrouter --api-key-stdin
+unset API_KEY
+read -rs -p "z.ai API key: " API_KEY; echo
+printf '%s' "$API_KEY" | aitm profile add z.ai --preset zai --api-key-stdin
+unset API_KEY
 
 aitm profile use z.ai                  # switch the active provider…
 aitm start "add a /healthz endpoint with a test" --max-prs 1   # …now running on z.ai GLM
@@ -203,6 +208,8 @@ aitm profile use openrouter            # …and back
 
 aitm profile list                      # '*' marks the active profile; keys shown masked
 ```
+
+密钥会保存在 `~/.aitm.json` 中，请限制该文件的访问权限。
 
 > ✅ **已在 z.ai GLM 上端到端验证**：Planner/Worker/Reviewer 循环通过 GLM coding 接口（`https://api.z.ai/api/coding/paas/v4`），在 `glm-5.2` / `glm-5-turbo` 上运行。
 
@@ -243,7 +250,8 @@ printf '# CLAUDE.md\n\n- TypeScript strict.\n- No comments unless necessary.\n' 
 git add CLAUDE.md && git commit -m "docs: add CLAUDE.md" && git push
 
 # 3. Set your key and go
-export OPENROUTER_API_KEY=sk-or-...
+read -rs -p "OpenRouter API key: " OPENROUTER_API_KEY; echo
+export OPENROUTER_API_KEY
 aitm start "add a /healthz endpoint with a test" --max-prs 1
 ```
 

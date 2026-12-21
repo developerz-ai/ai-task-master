@@ -56,12 +56,13 @@ Plain ESM, published to npm. No runtime lock-in.
 ## 🚀 Quickstart
 
 ```bash
-export OPENROUTER_API_KEY=sk-or-...
+read -rs -p "OpenRouter API key: " OPENROUTER_API_KEY; echo
+export OPENROUTER_API_KEY
 cd path/to/your/repo
 aitm start "add JWT auth to /login" --max-prs 3
 ```
 
-`aitm` plans the goal into up to 3 PR-sized groups, opens a branch per group, works through them in parallel, opens each PR, watches CI, addresses review comments, and **auto-merges**. Need a human gate?
+`aitm` plans the goal into up to 3 PR-sized groups, opens a branch per group, works through them sequentially, opens each PR, watches CI, addresses review comments, and **auto-merges**. Need a human gate?
 
 ```bash
 aitm start "migrate Mongo → Postgres" --no-automerge
@@ -77,7 +78,7 @@ Interrupted? `aitm resume` picks the run back up — it reads the goal from `.ai
 | --- | --- | --- |
 | 🔐 Add a feature end-to-end | `aitm start "add password reset flow"` | Splits into schema + endpoint + email + tests, one PR per slice |
 | 🧹 Refactor across many files | `aitm start "rename Logger to Tracer everywhere" --max-prs 1` | Single sweeping PR, full test pass before merge |
-| 🐛 Bug ticket → fix | `aitm start "$(gh issue view 412 --json title,body -q '.title + \"\\n\\n\" + .body')"` | Reads the issue, ships a PR, links it back |
+| 🐛 Bug ticket → fix | `aitm start "$(gh issue view 412 --json title,body -q '.title + "\n\n" + .body')"` | Reads the issue, ships a PR, links it back |
 | 🧪 Raise coverage | `aitm start "add tests for src/billing/* until 90% coverage" --max-sessions 20` | Iterates until coverage target hits, or sessions cap is reached |
 | 📚 Docs sweep | `aitm start "document every public export in src/api"` | One PR per package, opens drafts for review |
 | ⬆️ Dependency upgrade | `aitm start "bump zod to v4 and fix all type errors"` | Bumps, fixes, runs tests, opens PR; conflicts surface as `blocked` |
@@ -200,9 +201,13 @@ See [`docs/config.md`](packages/aitm/docs/config.md) for the full schema.
 **Profiles** bundle the provider triple (key + base URL + per-tier models) under a name, so you switch the whole provider in one command — version-manager style (think `nvm use`):
 
 ```bash
-# Create profiles from built-in presets (openrouter | zai), add your key:
-aitm profile add openrouter --preset openrouter --api-key "sk-or-..."
-aitm profile add z.ai       --preset zai        --api-key "<your z.ai key>"
+# Enter each key at the hidden prompt; it is passed on stdin, not in arguments.
+read -rs -p "OpenRouter API key: " API_KEY; echo
+printf '%s' "$API_KEY" | aitm profile add openrouter --preset openrouter --api-key-stdin
+unset API_KEY
+read -rs -p "z.ai API key: " API_KEY; echo
+printf '%s' "$API_KEY" | aitm profile add z.ai --preset zai --api-key-stdin
+unset API_KEY
 
 aitm profile use z.ai                  # switch the active provider…
 aitm start "add a /healthz endpoint with a test" --max-prs 1   # …now running on z.ai GLM
@@ -210,6 +215,8 @@ aitm profile use openrouter            # …and back
 
 aitm profile list                      # '*' marks the active profile; keys shown masked
 ```
+
+Keys are stored in `~/.aitm.json`; restrict access to that file.
 
 > ✅ **Verified end-to-end against z.ai GLM** — the Planner/Worker/Reviewer loop runs on `glm-5.2` / `glm-5-turbo` through the GLM coding endpoint (`https://api.z.ai/api/coding/paas/v4`).
 
@@ -250,7 +257,8 @@ printf '# CLAUDE.md\n\n- TypeScript strict.\n- No comments unless necessary.\n' 
 git add CLAUDE.md && git commit -m "docs: add CLAUDE.md" && git push
 
 # 3. Set your key and go
-export OPENROUTER_API_KEY=sk-or-...
+read -rs -p "OpenRouter API key: " OPENROUTER_API_KEY; echo
+export OPENROUTER_API_KEY
 aitm start "add a /healthz endpoint with a test" --max-prs 1
 ```
 

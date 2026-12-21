@@ -21,6 +21,8 @@ Give `aitm` a sentence, walk away, come back to a stack of merged pull requests.
 [![Deno](https://img.shields.io/badge/Deno-≥2.0-000000?logo=deno&logoColor=white)](https://deno.com)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](./LICENSE)
 
+English | [简体中文](README.zh-CN.md)
+
 </div>
 
 ---

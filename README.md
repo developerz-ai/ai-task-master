@@ -17,7 +17,7 @@ Give `aitm` a sentence, walk away, come back to a stack of merged pull requests.
 [![npm: ai-claude-compat](https://img.shields.io/npm/v/@developerz.ai/ai-claude-compat.svg?label=%40developerz.ai%2Fai-claude-compat)](https://www.npmjs.com/package/@developerz.ai/ai-claude-compat)
 [![CI](https://github.com/developerz-ai/ai-task-master/actions/workflows/ci.yml/badge.svg)](https://github.com/developerz-ai/ai-task-master/actions/workflows/ci.yml)
 [![TypeScript](https://img.shields.io/badge/TypeScript-strict-3178c6?logo=typescript&logoColor=white)](./packages/aitm/tsconfig.json)
-[![Node](https://img.shields.io/badge/Node-≥20-339933?logo=node.js&logoColor=white)](https://nodejs.org)
+[![Node](https://img.shields.io/badge/Node-≥22-339933?logo=node.js&logoColor=white)](https://nodejs.org)
 [![Deno](https://img.shields.io/badge/Deno-≥2.0-000000?logo=deno&logoColor=white)](https://deno.com)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](./LICENSE)
 
@@ -46,7 +46,7 @@ deno install -g -A -n aitm npm:@developerz.ai/aitm   # Deno 2
 ```
 
 The package is scoped (`@developerz.ai/aitm`); the installed command is still `aitm`.
-Installed with bun or npm, `aitm` runs on Node, so Node ≥ 20 must be on your `PATH` even when bun
+Installed with bun or npm, `aitm` runs on Node, so Node ≥ 22 must be on your `PATH` even when bun
 did the install. Installed with deno, it runs on Deno ≥ 2.0.
 
 Plain ESM, published to npm. No runtime lock-in.
@@ -120,7 +120,7 @@ same lifecycle lines are also appended to `.ai-task-master/progress.md`.
 
 | Requirement | Note |
 | --- | --- |
-| 🟢 JS runtime | Node ≥ 20 (whether bun or npm installed `aitm`), or Deno ≥ 2.0. Bun preferred for local dev. |
+| 🟢 JS runtime | Node ≥ 22 (whether bun or npm installed `aitm`), or Deno ≥ 2.0. Bun preferred for local dev. |
 | 🟣 `gh` CLI | authenticated against the target repo's remote |
 | 📝 Agent config | `CLAUDE.md` or `AGENTS.md` at the target repo root |
 | 🔑 Credentials | `OPENROUTER_API_KEY` env. That's it. |

@@ -28,7 +28,7 @@ $ARGUMENTS
 1-2 sentences: what + why.
 
 ## Context
-- Stack facts the executor needs (Bun dev runtime; must run unchanged on Bun + Node ≥20 + Deno ≥1.40; ESM only; `ai` package with `ToolLoopAgent` + subagents-as-tools; OpenRouter-only inference via `Credentials`; `gh` CLI wrapper — only what's relevant).
+- Stack facts the executor needs (Bun dev runtime; must run unchanged on Bun + Node ≥22 + Deno ≥2.0; ESM only; `ai` package with `ToolLoopAgent` + subagents-as-tools; OpenRouter-only inference via `Credentials`; `gh` CLI wrapper — only what's relevant).
 - Reference patterns: `packages/aitm/src/<module>/<file>.ts:12` — follow this for Z.
 
 ## Plan files (execute in order)
@@ -92,7 +92,7 @@ last_updated: <YYYY-MM-DD>
 - Self-contained: executor reads only `overview.md`, the slice it's on, and the files those cite.
 - Respect `CLAUDE.md`: SOLID/SRP hard (one responsibility per module — split when a file grows a second reason to change). TypeScript `strict`, no `any`, no `as unknown as` — use `unknown` and narrow. Named exports only, no default exports. Files: kebab-case; types: PascalCase; functions: camelCase. ESM only. **Every module ships a paired `*.test.ts` — no test, no merge.** Tests pass under both `bun test` and `node --test`.
 - Provider stance: **OpenRouter only** (OpenAI-compatible), no Anthropic SDK, ever. All inference flows through `Credentials` (`OPENROUTER_API_KEY`). `CLAUDE.md`/`AGENTS.md` in a target repo is a coding-style signal for subagent prompts, not a provider signal.
-- Portability: code runs unchanged on Bun, Node ≥20, Deno ≥1.40. No `Bun.file`/`Bun.$`/`Bun.spawn` in shipped code (use `node:fs/promises`, `node:child_process`/`execa`, web `fetch`). Bun-only APIs are a portability bug.
+- Portability: code runs unchanged on Bun, Node ≥22, Deno ≥2.0. No `Bun.file`/`Bun.$`/`Bun.spawn` in shipped code (use `node:fs/promises`, `node:child_process`/`execa`, web `fetch`). Bun-only APIs are a portability bug.
 - Out of scope (never plan, stub, or TODO): mailbox/inbox, exposing `aitm` as an MCP server (it is an MCP **client** only), webhooks/inbound HTTP, Docker/containers. If a change pulls any of these in, stop and surface it.
 - Commits: conventional commits, no co-author trailers.
 

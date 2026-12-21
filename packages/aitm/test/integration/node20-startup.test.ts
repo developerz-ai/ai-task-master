@@ -1,30 +1,25 @@
 // Two regressions live here:
-// 1. execa@10.2.1 (engines node>=22) throws `TEXT_ENCODINGS.union is not a
-//    function` under Node 20 because cli.ts -> commands.ts -> github-client.ts
-//    imports execa at startup, so `aitm --version` dies before printing
-//    anything. The repair pins execa back to ^9.6.1. The runtime test spawns
-//    the built CLI and runs only on Node 20, the broken revision's surface.
-// 2. PR #446: a dependency's manifest version range can look compatible with
-//    the advertised Node floor while the resolved package's own `engines.node`
+// 1. A dependency's manifest version range can look compatible with the
+//    advertised Node floor while the resolved package's own `engines.node`
 //    is not. The engine test reads each resolved node_modules dependency's
 //    `engines.node` for both workspaces and compares it to that workspace's
-//    Node floor, never to manifest version ranges.
-// 3. The README check installs the PUBLISHED artifact, so a source-only
-//    downgrade is not a repair: 0.0.57 was built with execa ^10.2.1 and npm
-//    versions are immutable. The declared-range test below fails on the
-//    broken revision (^10.2.1) and pins the source that gets published.
+//    declared Node floor, never to manifest version ranges.
+// 2. execa 10 declares engines.node >=22, so the workspaces' Node floor moved
+//    to 22. The dedicated execa assertion derives its required version from
+//    that floor, and the runtime test spawns the built CLI on a supported
+//    runtime (Node >= 22).
 //
 // Runs under `node --test --import tsx` (the authoritative runner) and `bun test`.
 import assert, { ok } from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, it, test } from 'node:test';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { minVersion, satisfies, subset, validRange } from 'semver';
+import { minVersion, satisfies } from 'semver';
 
 const REPO_ROOT = fileURLToPath(new URL('../../../../', import.meta.url));
 const BUILT_CLI = join(REPO_ROOT, 'packages', 'aitm', 'dist', 'cli', 'cli.js');
@@ -46,7 +41,10 @@ function readAitmVersion(): string {
 }
 
 function runBuiltAitm(args: string[]): { status: number | null; stdout: string; stderr: string } {
-  const proc = spawnSync(process.execPath, [BUILT_CLI, ...args], { encoding: 'utf8' });
+  const proc = spawnSync(process.execPath, [BUILT_CLI, ...args], {
+    cwd: REPO_ROOT,
+    encoding: 'utf8',
+  });
   return {
     status: proc.status,
     stdout: proc.stdout?.toString() ?? '',
@@ -54,13 +52,30 @@ function runBuiltAitm(args: string[]): { status: number | null; stdout: string; 
   };
 }
 
-describe('node20-startup: aitm --version on Node 20', () => {
-  it('exits 0 and prints the version (fails on execa@10.2.1, passes on ^9.6.1)', {
+describe('node20-startup: aitm --version on the declared Node floor', () => {
+  it('exits 0 and prints the version on a supported Node runtime', {
     skip:
-      NODE_MAJOR !== 20
-        ? `runs only on Node 20 (the execa@10.2.1 engines>=22 failure surface); detected Node ${process.versions.node}`
+      NODE_MAJOR < 22
+        ? `requires the declared Node 22 floor; detected Node ${process.versions.node}`
         : false,
   }, () => {
+    const buildArgs = ['run', 'build', '-w'];
+    for (const workspace of ['ai-claude-compat', 'aitm']) {
+      const build = spawnSync(
+        process.platform === 'win32' ? 'cmd.exe' : 'npm',
+        process.platform === 'win32'
+          ? ['/c', 'npm', ...buildArgs, `@developerz.ai/${workspace}`]
+          : [...buildArgs, `@developerz.ai/${workspace}`],
+        { cwd: REPO_ROOT, encoding: 'utf8' },
+      );
+      assert.equal(
+        build.status,
+        0,
+        `failed to build @developerz.ai/${workspace} (stderr: ${build.stderr})`,
+      );
+    }
+    assert.ok(existsSync(BUILT_CLI), `built CLI not found at ${BUILT_CLI} after build`);
+
     const version = readAitmVersion();
     const run = runBuiltAitm(['--version']);
     assert.equal(
@@ -112,38 +127,6 @@ test('node20-startup: engine ranges honor alternatives and patch versions', () =
   assert.equal(isIncompatible('>=20.5.0', '^18.19.0 || >=20.5.0'), false);
   assert.equal(isIncompatible('>=20.4.9', '^18.19.0 || >=20.5.0'), true);
   assert.equal(isIncompatible('>=20', undefined), false);
-});
-
-test('node20-startup: declared execa range stays below the Node 20-incompatible v10', () => {
-  const isSafeRange = (range: string): boolean =>
-    validRange(range) !== null && subset(range, '<10.0.0');
-  assert.equal(isSafeRange('^9.6.1'), true);
-  assert.equal(isSafeRange('^9.6.1 || ^10.2.1'), false);
-  assert.equal(isSafeRange('>=9'), false);
-  assert.equal(isSafeRange('not a range'), false);
-  const manifests = [
-    join(REPO_ROOT, 'packages', 'aitm', 'package.json'),
-    join(REPO_ROOT, 'packages', 'ai-claude-compat', 'package.json'),
-  ];
-  for (const manifest of manifests) {
-    const parsed: unknown = JSON.parse(readFileSync(manifest, 'utf8'));
-    ok(
-      typeof parsed === 'object' && parsed !== null && 'dependencies' in parsed,
-      `${manifest}: no dependencies block`,
-    );
-    const dependencies = (parsed as { dependencies: unknown }).dependencies;
-    ok(
-      typeof dependencies === 'object' && dependencies !== null && 'execa' in dependencies,
-      `${manifest}: no declared execa dependency`,
-    );
-    const range = (dependencies as Record<string, unknown>).execa;
-    ok(typeof range === 'string', `${manifest}: execa range must be a string`);
-    assert.equal(
-      isSafeRange(range),
-      true,
-      `${manifest}: declared execa ${range} must be a valid range entirely below v10, which declares engines.node >=22 and crashes on Node 20`,
-    );
-  }
 });
 
 async function resolveDependency(
@@ -241,9 +224,11 @@ test('node20-startup: resolved dependency engines are checked against the advert
     ok(execa, `${result.name} must resolve execa`);
     const execaPackage = await resolveDependency(root, 'execa');
     ok(execaPackage, `${result.name} must resolve execa's package manifest`);
+    const minimumNode = minVersion(result.floor ?? undefined);
+    ok(minimumNode, `${result.name}: the declared Node floor must contain a comparable version`);
     ok(
-      !isIncompatible('>=20.5.0', enginesNode(execaPackage)),
-      `${result.name}: resolved execa must support Node 20.5.0`,
+      !isIncompatible(minimumNode.version, enginesNode(execaPackage)),
+      `${result.name}: resolved execa@${String(execaPackage.version)} must support the declared Node floor ${result.floor}`,
     );
 
     for (const absent of result.probes.filter((p) => p.status === 'absent-optional')) {

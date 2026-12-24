@@ -283,7 +283,7 @@ first. Delete the repository afterwards with `gh repo delete aitm-scratch`.
 | Who opens it | What happens |
 |---|---|
 | you, an issue | triaged; asked for steps, expected, actual and version when they are missing; closed if that request goes unanswered for 14 days |
-| you, a pull request | reviewed (CodeRabbit and the developerz.ai reviewer), driven to green, merged once its required checks and review pass |
+| you, a pull request | reviewed (CodeRabbit and the developerz.ai reviewer), merged by a maintainer once its required checks pass and every comment is resolved |
 | Dependabot | driven to green, merged once its required checks and review pass |
 | a request in the policy's non-goals (a mailbox, aitm as an MCP server, inbound HTTP beyond loopback OAuth redirects, containers, an Anthropic SDK, a legacy path kept alive) | declined |
 | an outside change to CI, release or publish automation (`.github/`, `PUBLISHING.md`) | declined: members maintain the pipeline that publishes to npm |

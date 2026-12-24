@@ -1,8 +1,9 @@
 # yaml-language-server: $schema=https://developerz.ai/schemas/maintainer.v1.json
 # developerz.ai maintainer policy: developerz-ai/ai-task-master
 #
-# AI-maintained: the agent triages, answers, reviews, closes what has stalled and merges on green,
-# for everyone and for the dependency bots. Releases follow the work: see `.dz/briefs/release-due.md`.
+# AI-maintained: the agent triages, answers, reviews and closes what has stalled, for
+# everyone. It merges its own and the dependency bots' pull requests; a person merges the rest.
+# Releases follow the work: see `.dz/briefs/release-due.md`.
 version: 1
 
 tone:
@@ -38,7 +39,9 @@ pr:
     - "node (test + lint)"
     - "integration (node, real git)"
   auto_merge: true
-  auto_merge_scope: any
+  # The bot merges its own and the dependency bots' pull requests. It reviews everyone else's, and a
+  # person with write access merges those once CI is green and every comment is resolved.
+  auto_merge_scope: own_and_dependency_bots
   require_review: true
   close_awaiting_author_after_days: 21
 

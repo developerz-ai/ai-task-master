@@ -1,7 +1,7 @@
 ---
 description: End-to-end bug-fix workflow for aitm — root-cause in depth from a description or log, fix with a regression test, sweep for the same bug family, verify under Bun + Node, PR, merge on green with comments handled, release to npm when asked.
 argument-hint: <bug description, error message, or pasted log> [+ "release"]
-allowed-tools: Read, Write, Edit, Glob, Grep, Bash, Task, Skill, WebFetch, mcp__codegraph
+allowed-tools: Read, Write, Edit, Glob, Grep, Bash, Task, Skill, WebFetch, mcp__ulsp
 ---
 
 # /fix-bug
@@ -15,7 +15,7 @@ $ARGUMENTS
 
 ## The flow
 
-1. **Reproduce the failure in your head first.** Locate the code that raised — grep the message verbatim; a TypeScript message pins the operation (`Cannot read properties of undefined`, a Zod `safeParse` failure naming the field, an `execa` non-zero exit). Read the whole function and its callers until you can narrate the failing path end to end: which input, which line, why. Name the **root cause**, not the symptom — the throw site is where it *surfaced*, not where it went wrong. `codegraph_explore` gets you the symbol plus its call paths in one hop.
+1. **Reproduce the failure in your head first.** Locate the code that raised — grep the message verbatim; a TypeScript message pins the operation (`Cannot read properties of undefined`, a Zod `safeParse` failure naming the field, an `execa` non-zero exit). Read the whole function and its callers until you can narrate the failing path end to end: which input, which line, why. Name the **root cause**, not the symptom — the throw site is where it *surfaced*, not where it went wrong. `mcp__ulsp__explore` gets you the symbol plus its call paths in one hop.
 
 2. **Understand the blast radius.** A bug rarely lives alone:
    - What does the failure *do* downstream? A swallowed rejection inside `WorkLoop` becomes a stalled or hot-looping run; a mis-parsed `gh` payload silently merges the wrong thing. The secondary defect is often worse than the primary.

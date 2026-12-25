@@ -65,35 +65,9 @@ Bun is pinned in `.bun-version`; `ci.yml` and `release.yml` read it, so a local 
 - `packages/ai-claude-compat/` — Claude-Code-style agent primitives for the AI SDK; flat `src/`, one module per file with a paired test; depends only on `ai`/`zod`/`execa`; aitm depends on it, never the reverse.
 - `.claude/skills/` — 4: `integration-suite`, `lockfile-resync`, `release-cut`, `verify-change` — open the matching `SKILL.md` from the checkout before doing that work. `.claude/agents/` — 4 agent definitions (`aitm-cli`, `provider-presets`, `run-state`, `task-loop`).
 
-## Module map — `packages/aitm/src/`, 24 dirs
-| Dir | Responsibility |
-| --- | --- |
-| `agent-config/` | Find `CLAUDE.md`/`AGENTS.md` in a target repo, return a coding-style payload (+ optional LLM style digest) |
-| `ai-sdk/` | AI SDK compatibility shims: structural probes that survive SDK type changes (e.g. the shared `parseAsync` check) |
-| `benchmark/` | Scenario definitions and result comparison for the `aitm benchmark` dev tool |
-| `cli/` | Arg parsing, dispatch, exit codes, presentation formatting (`format.ts`, `help.ts`, `model-banner.ts`) |
-| `compaction/` | Shrink an over-budget subagent transcript (prune → summarize → hard-truncate) to fit the model's context |
-| `composition/` | Leaf types shared across the cli↔loop boundary (`RunLoopInput`/`RunMergeFlowInput`), no runtime logic |
-| `config/` | Load/write/merge `~/.aitm.json` + project + env + CLI layers; profiles; provider presets |
-| `credentials/` | Read `OPENROUTER_API_KEY`, resolve model params, return a configured AI SDK model handle |
-| `domain/` | Shared leaf domain types (`Task`, `PrGroup`, `Role`, `WorkerDelivery`, …) with no other module's logic |
-| `fs/` | Atomic file writes (temp + fsync + rename) |
-| `github/` | Thin wrapper over `gh` CLI for PR, CI status, review-thread pagination, check tolerance |
-| `logger/` | Structured logs to stderr, plain status to stdout; secret scrubbing/redaction at every output channel |
-| `loop/` | Drives Planner/Worker/Reviewer group-by-group through the plan; CI-fix, conflict resolution, merge flow |
-| `mcp/` | MCP client: connect to configured servers, expose their tools, OAuth for remote servers |
-| `observability/` | Heartbeat, step-progress rendering, usage tracking, error reporting (Sentry) |
-| `openrouter/` | OpenRouter catalog client, model-limits lookup/reference-catalog fallback, server-side tools |
-| `orchestrator/` | Commit/PR composition (`finalizeCommit`, `openPr`, PR body) — the `WorkLoopOrchestrator` port |
-| `plan/` | Plan schema, markdown render/parse, plan-graph validation, acceptance criteria |
-| `serialization/` | Cycle-safe `safeStringify` shared by logger and compactor |
-| `state/` | Persist run state, plan, PR groups, transcripts, run lock, PR-context cache; schema migrations |
-| `subagents/` | Planner/Worker/Reviewer/scout implementations, bash/editor/explore/memory tool factories |
-| `testing/` | Test-only support (`makeTempRepo`, …) consumed exclusively by `*.test.ts` files |
-| `tools/` | Model-facing tools: `datetime`, `web-fetch`, `fetch-html`, `web-search`, `github` thread tool |
-| `workspace/` | Git plumbing: checkout, dirty-tree guard, branch naming/cleanup, task-commit markers |
+## Module map
 
-`fs/atomic-write.ts` duplicates `ai-claude-compat/src/atomic-write.ts` (same shape, two packages) — known, tracked, low-priority; don't fix it by importing across the package boundary without an explicit task; eventual direction is re-exporting one from the other, not yet done.
+`packages/aitm/src/` is one directory per responsibility; what each of the 24 owns is in [`docs/module-map.md`](docs/module-map.md). Read it before you add a module or are unsure where code goes.
 
 ## House style
 - SOLID — one responsibility per module; a file with a second reason to change gets split.
@@ -124,19 +98,9 @@ Bun is pinned in `.bun-version`; `ci.yml` and `release.yml` read it, so a local 
 - No mocking of `gh` or the AI SDK in integration tests; mock only at module boundaries in unit tests.
 - Tests must pass under both `bun test` and `node --test` (or `vitest run` with a Node target) locally before every commit. CI's `bun` job deliberately omits `bun test` (oven-sh/bun#5090), so the `node` + `integration` jobs are authoritative for portability enforcement.
 
-## Branch protection & `--admin`
-- On a repo whose base branch requires an approving review, `gh pr merge` on a solo-authored PR is refused with "the base branch policy prohibits the merge" even with every check green, and an aitm run blocks on that finished PR. `--admin` (`aitm start … --admin`, `aitm merge-pr --pr N --admin`) merges past it and needs repo-admin rights.
-- `--admin` overrides the policy — it does not satisfy it. It never skips CI or ignores failing checks (those still route to the CI-fix loop); it only advances a CI *timeout* to the review stage rather than blocking.
+## Releases, `--admin` and tolerated checks
 
-## Releases and `bun.lock`
-- **A release bump never regenerates `bun.lock`.** Bump the three version lines (both package `version` fields + aitm's exact `@developerz.ai/ai-claude-compat` pin), run `bun install`, open the PR. The lockfile is not part of a release.
-- `bun.lock`'s workspace `version` entries lag the published versions **on purpose**. Never "fix" that with a matching guard: `bun install` rewrites the lockfile only when *resolution* changes, and a `version` field moving is not one — an equality check is red after every release by construction, and the only way to green it is to regenerate, which is the thing the rule exists to prevent.
-- **Regenerating is a dependency upgrade, not a metadata fix.** Deleting `bun.lock` and reinstalling resolves every unpinned range to current (measured on #327: 71 packages moved — `ai` 6.0.182 → 6.0.240, `@ai-sdk/provider` 3.0.10 → 3.0.14, `@biomejs/biome` 2.4.15 → 2.5.6, `@types/node`, `tsx`, the whole `@sentry/*`/`@esbuild/*` sets — while the workspace `version` lines were 3 of 160 changed lines). Landing that inside a release PR would ship an unreviewed SDK upgrade under a title about something else.
-- So: resync the lockfile in **its own PR**, whose subject is the upgrade. Enumerate the moved packages in the body and verify `typecheck`, `typecheck:tests`, `lint`, and `node --test` against the upgraded tree — `bun install --frozen-lockfile` passing proves nothing here, since it does not gate on the workspace `version` field. Bump `biome.json`'s `$schema` in the same PR when biome moves (`bunx @biomejs/biome migrate --write`), and keep Biome's Markdown/YAML formatters off (House style).
-
-## Tolerated check failures
-- `github/check-tolerance.ts` holds a whitelist of `{ check, description, reason, match }` rules; a failure matching one is treated as *skipped*, so `waitForChecks` neither reports it as failed nor loops on it. Built in: **CodeRabbit quota failures** — `match: 'contains'` on `rate limit` and `limit reached`. A real verdict (`1 issue found`, `Review failed`) contains neither and still fails CI, as does the same message from any other check.
-- Add an exception by appending a rule (`match: 'contains'` when a service words one condition several ways), or without a release via `AITM_TOLERATED_CHECK_FAILURES="check=description;other=description"` — env rules are always exact. Mirrors `claude-task-master`'s `github/check_tolerance.py`.
+Read [`docs/release-and-merge.md`](docs/release-and-merge.md) before a release, a lockfile resync, or a change to `--admin`, merge flow or `github/check-tolerance.ts`. A release bump never regenerates `bun.lock`; `--admin` never skips CI or ignores failing checks.
 
 ## Out of scope for v1
 Do not add, do not stub, do not leave TODOs for:

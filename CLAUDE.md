@@ -27,6 +27,10 @@ Instructions for Claude when editing `aitm` source. Not for end users.
 | Lint/format | Biome 2.6.6 — `bun run lint` = `biome check .` |
 | Packages | `@developerz.ai/aitm` + `@developerz.ai/ai-claude-compat`, always the same version; aitm pins compat EXACTLY, versions move in lockstep (`bin/release-preflight` refuses a release otherwise) |
 
+## Finding code: ulsp
+
+Ask the `ulsp` MCP server before a grep and read loop: `explore` for where something is and how it works, `relations` for who calls it. Before you change a symbol run `impact`, and fix the cause its callers share. Grep stays right for strings, comments and config.
+
 ## Commands
 
 Bun is pinned in `.bun-version`; `ci.yml` and `release.yml` read it, so a local `bin/check` and CI run the same Bun.

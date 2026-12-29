@@ -64,8 +64,7 @@ export function composeSystemPrompt(
 // deliberately minimal and provider-agnostic — reasoning and tool-input deltas are intentionally not
 // forwarded yet; a downstream renderer buffers text to whole lines.
 export type SubagentStreamEvent =
-  | { type: 'text-delta'; text: string }
-  | { type: 'tool-call'; toolName: string; input: unknown };
+  { type: 'text-delta'; text: string } | { type: 'tool-call'; toolName: string; input: unknown };
 
 // Sink for streamed events. Invoked in-loop as chunks arrive; a throw is swallowed at the call site so
 // a broken sink can never abort — or, through the retry kernel, re-run — a generation.

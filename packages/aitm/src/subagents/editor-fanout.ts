@@ -103,8 +103,7 @@ export function editorToolSet(tools: WorkerTools): WorkerTools {
 // never wrote the file — so planAndEdit drops it and fails the pass instead of recording a FileChange
 // the committed diff can't back.
 export type EditorOutcome =
-  | { changed: true; change: FileChange }
-  | { changed: false; path: string };
+  { changed: true; change: FileChange } | { changed: false; path: string };
 
 // A path's parent directory (POSIX manifest paths), or '.' for a repo-root file. Only the leaf LABEL
 // uses this now — grouping is the Coordinator's call (editor-assignment.ts), never a path rule.

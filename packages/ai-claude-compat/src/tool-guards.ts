@@ -165,8 +165,7 @@ function fnv1a64(text: string): string {
 // ── Tool-call repair ────────────────────────────────────────────────────────────────────────────
 
 export type ToolNameResolution =
-  | { kind: 'resolved'; toolName: string }
-  | { kind: 'unknown'; message: string };
+  { kind: 'resolved'; toolName: string } | { kind: 'unknown'; message: string };
 
 export type ToolCallRepairInit = {
   // Explicit map from a foreign tool name to one of this set's names (e.g. `{ str_replace: 'editFile' }`).

@@ -51,8 +51,7 @@ export type StageGithub = {
 export type StageWorkResult = { kind: 'ok' } | { kind: 'blocked'; reason: string };
 // addressReviews also says whether it pushed: a pushed fix is a new PR head whose CI has not run.
 export type ReviewWorkResult =
-  | { kind: 'ok'; pushed: boolean }
-  | { kind: 'blocked'; reason: string };
+  { kind: 'ok'; pushed: boolean } | { kind: 'blocked'; reason: string };
 
 // A stage handler returns either the next GroupStage, or — when it blocks — the next stage paired
 // with the SPECIFIC human reason (which checks failed, whether a rebase conflicted, etc.). The

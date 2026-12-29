@@ -95,8 +95,7 @@ export type RunPlannerInput = {
 // `PrGroup[]` (see `planToPrGroups` in src/loop/run-loop-adapter.ts). A `runPlanner` seam
 // therefore hands `runStart` the already-mapped groups, or a block reason.
 export type RunPlannerOutcome =
-  | { kind: 'ok'; groups: PrGroup[] }
-  | { kind: 'blocked'; reason: string };
+  { kind: 'ok'; groups: PrGroup[] } | { kind: 'blocked'; reason: string };
 
 export type StartCtx = {
   cwd?: string;
@@ -1357,8 +1356,7 @@ async function defaultRunMergeFlow(input: RunMergeFlowInput): Promise<WorkLoopRe
 }
 
 type SynthesizeTakeoverResult =
-  | { kind: 'ok'; state: RunState }
-  | { kind: 'error'; exit: CommandExit };
+  { kind: 'ok'; state: RunState } | { kind: 'error'; exit: CommandExit };
 
 // Build a minimal RunState that lets `merge-pr` take over a PR opened outside aitm. PR
 // number comes from --pr or, failing that, from `gh pr view` against the current branch.

@@ -32,8 +32,7 @@ export function loopbackCallbackUrl(port: number): string {
 type Transport = 'http' | 'sse';
 
 export type OAuthCallbackResult =
-  | { code: string; state: string }
-  | { error: string; errorDescription?: string; state?: string };
+  { code: string; state: string } | { error: string; errorDescription?: string; state?: string };
 
 export type OAuthConfig = {
   name: string;

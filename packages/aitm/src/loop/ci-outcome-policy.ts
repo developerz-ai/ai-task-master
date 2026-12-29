@@ -40,8 +40,7 @@ export function routeCiPoll(state: CiState | null, pr: number, adminMerge: boole
 // a human instead of cycling forever. The returned count advances even on exhaustion — it names the
 // blocking entry, so the stage machine's persisted counter lands on cap + 1, not the cap.
 export type CiFixCharge =
-  | { kind: 'dispatch'; spent: number }
-  | { kind: 'exhausted'; spent: number; reason: string };
+  { kind: 'dispatch'; spent: number } | { kind: 'exhausted'; spent: number; reason: string };
 
 export function chargeCiFixAttempt(spent: number, max: number, pr: number): CiFixCharge {
   const next = spent + 1;

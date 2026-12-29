@@ -34,8 +34,7 @@ const IS_WINDOWS = process.platform === 'win32';
 // factory time) and memoized: an unresolvable tsx surfaces as an error RESULT on every call, never a
 // thrown error from a factory the runner might call before it even needs the executor.
 type Tooling =
-  | { command: (absTestPath: string) => { file: string; args: string[] } }
-  | { unavailable: string };
+  { command: (absTestPath: string) => { file: string; args: string[] } } | { unavailable: string };
 
 function resolveTooling(): Tooling {
   if (process.versions.bun) {

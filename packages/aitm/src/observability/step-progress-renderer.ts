@@ -18,8 +18,7 @@ import { defaultProgressSink, type ProgressSink } from './step-progress-sink.ts'
 // SubagentStreamEvent — kept local (not imported) so this module has no hard dependency on
 // ai-claude-compat's export surface; the caller's SubagentStreamSink satisfies this shape either way.
 export type LiveStreamEvent =
-  | { type: 'text-delta'; text: string }
-  | { type: 'tool-call'; toolName: string; input: unknown };
+  { type: 'text-delta'; text: string } | { type: 'tool-call'; toolName: string; input: unknown };
 
 // Line-buffered live renderer (slice 07): consumes text-delta/tool-call events AS THEY ARRIVE and
 // prints each complete line the moment it closes, instead of waiting for the whole step to finish.

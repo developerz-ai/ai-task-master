@@ -264,8 +264,7 @@ export type WorkLoopResult =
 // pass couldn't complete. Shared by both delivery modes — driveStages' workTasks loops it per group,
 // pr-per-task-mode's runPrPerTaskGroup opens a PR after each result.
 export type RunOneTaskResult =
-  | { kind: 'ok'; group: PrGroup; delivery: WorkerDelivery }
-  | { kind: 'blocked'; reason: string };
+  { kind: 'ok'; group: PrGroup; delivery: WorkerDelivery } | { kind: 'blocked'; reason: string };
 
 const DEFAULT_MERGE_METHOD: MergeMethod = 'squash';
 
